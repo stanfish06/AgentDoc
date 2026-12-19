@@ -1,0 +1,16 @@
+{
+  "name": "shop",
+  "langs": [
+    "en"
+  ],
+  "modules": [
+    {
+      "path": "api",
+      "stack": "Go"
+    },
+    {
+      "path": "web",
+      "stack": "React, TanStack Router"
+    }
+  ]
+}

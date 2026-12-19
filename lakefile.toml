@@ -1,0 +1,10 @@
+name = "agentdoc"
+version = "0.2.0"
+defaultTargets = ["AgentDoc", "agentdoc-check"]
+
+[[lean_lib]]
+name = "AgentDoc"
+
+[[lean_exe]]
+name = "agentdoc-check"
+root = "AgentDoc.Main"

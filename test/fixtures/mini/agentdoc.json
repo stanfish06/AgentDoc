@@ -1,0 +1,17 @@
+{
+  "name": "mini",
+  "langs": [
+    "en",
+    "zh"
+  ],
+  "modules": [
+    {
+      "path": "backend",
+      "stack": "Java"
+    },
+    {
+      "path": "web",
+      "stack": "React"
+    }
+  ]
+}

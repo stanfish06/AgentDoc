@@ -1,0 +1,23 @@
+{
+  "name": "agentdoc",
+  "langs": ["en"],
+  "docsDir": "docs",
+  "designDoc": "docs/design.md",
+  "modules": [
+    { "path": "src", "stack": "TypeScript, bun" },
+    { "path": "AgentDoc", "stack": "Lean 4" }
+  ],
+  "skip": [
+    "node_modules",
+    "vendor",
+    "vendors",
+    "third_party",
+    "dist",
+    "build",
+    "target",
+    ".git",
+    ".venv",
+    "golden",
+    "fixtures"
+  ]
+}

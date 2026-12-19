@@ -1,0 +1,26 @@
+{
+  "name": "agentdoc",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "agentdoc": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src test",
+    "fmt": "oxfmt 'src/**/*.ts' 'test/*.ts'",
+    "fmt:check": "oxfmt --check 'src/**/*.ts' 'test/*.ts'",
+    "build": "bun build --compile src/cli.ts --outfile dist/agentdoc"
+  },
+  "dependencies": {
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "typescript": "^7.0.2"
+  }
+}

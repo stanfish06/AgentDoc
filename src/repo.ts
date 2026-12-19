@@ -1,0 +1,119 @@
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { type Config, loadConfig, CONFIG_FILE } from "./config.ts";
+import { type Doc, parseDoc } from "./md.ts";
+
+export type Repo = {
+  root: string;
+  cfg: Config;
+  /** repo-relative paths of every scanned file */
+  files: string[];
+  /** repo-relative directories of modules (configured or inferred) */
+  modules: string[];
+  isGit: boolean;
+  doc(rel: string): Doc;
+  exists(rel: string): boolean;
+  ignored(rel: string): boolean;
+};
+
+/** Nearest ancestor with agentdoc.json, else the git top level, else start. */
+export function findRoot(start: string): string {
+  for (let d = start; ; d = dirname(d)) {
+    if (existsSync(join(d, CONFIG_FILE))) return d;
+    if (dirname(d) === d) break;
+  }
+  const git = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], {
+    cwd: start,
+    stderr: "ignore",
+  });
+  return git.exitCode === 0 ? git.stdout.toString().trim() : start;
+}
+
+function walkFs(root: string, skip: Set<string>, rel = ""): string[] {
+  const out: string[] = [];
+  for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
+    if (skip.has(e.name)) continue;
+    const p = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...walkFs(root, skip, p));
+    else out.push(p);
+  }
+  return out;
+}
+
+export function openRepo(root: string, overrides: Partial<Config> = {}): Repo {
+  const cfg = { ...loadConfig(root), ...overrides };
+  const skip = new Set(cfg.skip);
+  const git = Bun.spawnSync(
+    ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    {
+      cwd: root,
+      stderr: "ignore",
+    },
+  );
+  const isGit = git.exitCode === 0;
+  const listed = isGit
+    ? git.stdout
+        .toString()
+        .split("\0")
+        .filter((p) => p && existsSync(join(root, p)))
+    : walkFs(root, skip);
+  // symlinked files (CLAUDE.md -> AGENTS.md) are pointers, checked by entry-pointer, not scanned twice
+  const files = listed
+    .filter(
+      (p) =>
+        !p.split("/").some((seg) => skip.has(seg)) && !lstatSync(join(root, p)).isSymbolicLink(),
+    )
+    .sort();
+
+  const modules =
+    cfg.modules?.map((m) => m.path.replace(/\/+$/, "")) ??
+    files
+      .filter((f) => f.endsWith("/AGENTS.md"))
+      .map((f) => dirname(f))
+      .filter((d) => d !== cfg.docsDir);
+
+  let patterns: string[] | undefined;
+  /** .gitignore patterns as repo-relative paths, for folders whose files are all ignored */
+  const ignorePatterns = () =>
+    (patterns ??= files
+      .filter((f) => basename(f) === ".gitignore")
+      .flatMap((f) =>
+        readFileSync(join(root, f), "utf8")
+          .split("\n")
+          .map((l) => l.trim())
+          .filter((l) => l && !l.startsWith("#") && !l.startsWith("!"))
+          .map((l) => join(dirname(f), l.replace(/^\//, ""))),
+      ));
+  const docs = new Map<string, Doc>();
+  const ignoredCache = new Map<string, boolean>();
+  return {
+    root,
+    cfg,
+    files,
+    modules,
+    isGit,
+    doc(rel) {
+      let d = docs.get(rel);
+      if (!d) {
+        d = parseDoc(readFileSync(join(root, rel), "utf8"));
+        docs.set(rel, d);
+      }
+      return d;
+    },
+    exists: (rel) => existsSync(join(root, rel)),
+    ignored(rel) {
+      if (!isGit) return false;
+      let v = ignoredCache.get(rel);
+      if (v === undefined) {
+        v =
+          Bun.spawnSync(["git", "check-ignore", "-q", "--no-index", rel], { cwd: root })
+            .exitCode === 0 ||
+          (rel.endsWith("/") && ignorePatterns().some((p) => p.startsWith(rel)));
+        ignoredCache.set(rel, v);
+      }
+      return v;
+    },
+  };
+}
+
+export const isMarkdown = (f: string) => f.endsWith(".md");
