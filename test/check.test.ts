@@ -90,6 +90,19 @@ describe("check on the mini fixture", () => {
       file: "web/AGENTS.md",
     },
     {
+      name: "renamed one-segment folder in a route",
+      mutate: (d) => replaceIn(d, "AGENTS.md", "- `backend/`: Java", "- `backends/`: Java"),
+      rule: "path",
+      file: "AGENTS.md",
+    },
+    {
+      name: "renamed one-segment folder in docs is an error",
+      mutate: (d) =>
+        replaceIn(d, "docs/architecture.md", "| `backend/` | Java |", "| `backends/` | Java |"),
+      rule: "path",
+      file: "docs/architecture.md",
+    },
+    {
       name: "unknown make target",
       mutate: (d) => replaceIn(d, "docs/testing.md", "`make e2e`", "`make e2e-all`"),
       rule: "make",
@@ -180,6 +193,17 @@ describe("check on the mini fixture", () => {
       "web/AGENTS.md",
       "## Layout",
       "Screens follow `docs/testing.md` (sizes, colour, motion).\n\n## Layout",
+    );
+    expect(run(dir)).toEqual([]);
+  });
+
+  test("a bare word in backticks is not a path", () => {
+    const dir = copyTree(FIXTURE);
+    replaceIn(
+      dir,
+      "docs/architecture.md",
+      "written only by `backend/`",
+      "written only by `backends`",
     );
     expect(run(dir)).toEqual([]);
   });

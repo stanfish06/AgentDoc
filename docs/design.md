@@ -23,6 +23,7 @@ Consequences: `agentdoc check` still reports the structural rules. A tree with n
 ```claim
 decision D1
   infer structural_checks(kept)
+  at src/check.ts "export function check("
 ```
 
 ## D2. Coherence is a proved Horn checker
@@ -42,6 +43,8 @@ fun checker() -> impl
 decision D2
   infer checker(horn)
   forbid checker(llm)
+  at AgentDoc/Kernel.lean "theorem saturate_iff"
+  at src/claim.ts "function runLean"
 ```
 
 ## D3. Claim fences are the only formal surface
@@ -54,10 +57,11 @@ Alternatives:
 
 - judging prose: that needs a model, and the same sentence can be read two ways.
 
-Consequences: templates and the project skill use a `text` fence for examples, so an `init` tree is not checked against the example. An unclosed claim fence is a syntax error and its body is dropped.
+Consequences: templates and the project skill use a `text` fence for examples, so an `init` tree is not checked against the example. An unclosed claim fence is a syntax error and its body is dropped. An `at` line points a claim at code; TypeScript checks it by path and literal text, and it is not part of the theory.
 
 ```claim
 decision D3
   infer formal_surface(claim_fence)
   forbid formal_surface(prose)
+  at src/claim.ts "export function parseClaims"
 ```

@@ -32,9 +32,10 @@ section "Install targets"
   fact install("cursor", "cli-config.json", copy)
   fact agent_rewrites("cursor", "cli-config.json")
   conclude install("cursor", "cli-config.json", copy)
+  at src/install.ts "function installCursor"
 ```
 
-`require` is an obligation: the head must already follow, and the clause is not itself a rule. `conclude` must follow from the named decisions and the section's `given` lines, not from the section's own `fact` lines. `forbid` names an atom that must not follow. `fun` declares that the last argument is a value, so two values for the same keys conflict.
+`require` is an obligation: the head must already follow, and the clause is not itself a rule. `conclude` must follow from the named decisions and the section's `given` lines, not from the section's own `fact` lines. `forbid` names an atom that must not follow. `fun` declares that the last argument is a value, so two values for the same keys conflict. `at path "text"` points a decision or section at code: check fails when the path is gone or the file no longer contains the text. Add one `at` line per place a decision is implemented. `agentdoc map --json` lists which module files no doc pins; pin the ones a reader needs.
 
 ## Done when
 

@@ -46,12 +46,7 @@ export function check(repo: Repo): Finding[] {
 
   for (const file of md) {
     const doc = repo.doc(file);
-    const pathScope: Severity | undefined =
-      basename(file) === "AGENTS.md"
-        ? "error"
-        : file.startsWith(cfg.docsDir + "/")
-          ? "warn"
-          : undefined;
+    const pathScope = basename(file) === "AGENTS.md" || file.startsWith(cfg.docsDir + "/");
 
     // link: relative markdown links and their #anchors resolve
     for (const l of doc.links) {
@@ -77,12 +72,11 @@ export function check(repo: Repo): Finding[] {
           add(file, t.line, "make", `Makefile has no target ${mk[1]}`);
         continue;
       }
-      // path: backticked repo paths exist, or are gitignored (generated output).
-      // AGENTS.md routes must be exact; docs may name external or historical files, so a miss there warns.
+      // path: backticked repo paths in AGENTS.md and docs exist, or are gitignored (generated output)
       if (!pathScope) continue;
       const p = pathLike(repo, file, t.text);
       if (p && !resolvePath(repo, file, p) && !isIgnoredPath(repo, file, p)) {
-        add(file, t.line, "path", `path not found: ${p}`, pathScope);
+        add(file, t.line, "path", `path not found: ${p}`);
       }
     }
 

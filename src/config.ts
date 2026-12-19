@@ -17,6 +17,8 @@ const ConfigFile = Schema.Struct({
   entryMaxLines: Schema.optional(Schema.Number),
   /** token budget for one module route: root AGENTS.md + module AGENTS.md + what it cites */
   walkMaxTokens: Schema.optional(Schema.Number),
+  /** map warns for a folder whose share of pinned files is below this, 0 to 1 */
+  mapMinPinned: Schema.optional(Schema.Number),
   modules: Schema.optional(Schema.Array(ModuleEntry)),
   /** directory names never scanned */
   skip: Schema.optional(Schema.Array(Schema.String)),
@@ -34,6 +36,7 @@ export type Config = {
   designDoc: string;
   entryMaxLines: number;
   walkMaxTokens: number;
+  mapMinPinned: number;
   /** undefined: infer from folders that hold an AGENTS.md */
   modules: Module[] | undefined;
   skip: string[];
@@ -46,6 +49,7 @@ export const DEFAULTS = {
   designDoc: "docs/design.md",
   entryMaxLines: 60,
   walkMaxTokens: 8000,
+  mapMinPinned: 0.5,
   skip: [
     "node_modules",
     "vendor",
@@ -69,6 +73,7 @@ export function loadConfig(root: string): Config {
     designDoc: raw.designDoc ?? DEFAULTS.designDoc,
     entryMaxLines: raw.entryMaxLines ?? DEFAULTS.entryMaxLines,
     walkMaxTokens: raw.walkMaxTokens ?? DEFAULTS.walkMaxTokens,
+    mapMinPinned: raw.mapMinPinned ?? DEFAULTS.mapMinPinned,
     modules: raw.modules?.map((m) => ({ ...m })),
     skip: [...(raw.skip ?? DEFAULTS.skip)],
     pointers: [...(raw.pointers ?? DEFAULTS.pointers)],

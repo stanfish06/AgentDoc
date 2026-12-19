@@ -33,13 +33,15 @@ const NOT_PATH = /[\s<>{}*$|?=,;()]|:\/\//;
 
 /**
  * Clean an inline code span into a path, or undefined when it does not look like one.
- * A path has at least two segments and ends in "/", has a file extension, or starts with a folder that exists.
+ * A path is one segment ending in "/", or has at least two segments and ends in "/", has a file
+ * extension, or starts with a folder that exists. A bare word such as `src` is not a path.
  */
 export function pathLike(repo: Repo, file: string, span: string): string | undefined {
   if (NOT_PATH.test(span) || /^[/~@-]/.test(span)) return undefined;
   const p = span.replace(/#.*$/, "").replace(/:\d+(-\d+)?$/, "");
   const segs = p.split("/").filter(Boolean);
-  if (segs.length < 2 || segs.some((s) => s === "...")) return undefined;
+  if (segs.some((s) => s === "...")) return undefined;
+  if (segs.length === 1) return p.endsWith("/") ? p : undefined;
   if (p.endsWith("/") || /\.[A-Za-z0-9]+$/.test(segs[segs.length - 1] ?? "")) return p;
   const first = segs[0] ?? "";
   return bases(repo, file).some((b) => repo.exists(rel(b, first))) ? p : undefined;

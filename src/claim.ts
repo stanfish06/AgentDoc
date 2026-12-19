@@ -1,9 +1,9 @@
 // Claim fences are the only formal surface. This file parses them and asks the Lean
 // executable for findings. It does not decide whether a claim follows.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Finding } from "./check.ts";
-import { decisionRecords } from "./refs.ts";
+import { decisionRecords, resolvePath } from "./refs.ts";
 import type { Repo } from "./repo.ts";
 
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
@@ -32,6 +32,17 @@ export type ClaimSection = {
 };
 export type FunDecl = { pred: string; key: number; file: string; line: number };
 export type Theory = { decisions: Decision[]; sections: ClaimSection[]; funs: FunDecl[] };
+/** `at path ["needle"]`: a code pointer. Checked in TypeScript and never sent to Lean. */
+export type Anchor = {
+  path: string;
+  needle?: string;
+  /** owning decision id, or the owning section title */
+  decision?: string;
+  section?: string;
+  file: string;
+  line: number;
+};
+type Parsed = { theory: Theory; anchors: Anchor[]; findings: Finding[] };
 
 const emptyTheory = (): Theory => ({ decisions: [], sections: [], funs: [] });
 
@@ -163,17 +174,15 @@ type Block =
 
 const DECISION_ONLY = new Set(["infer", "require", "forbid", "replaces"]);
 const SECTION_ONLY = new Set(["given", "conclude", "depends"]);
+const AT = /^(\S+)(?:\s+"((?:\\.|[^"\\])*)")?\s*$/;
 
 /**
  * Parse one file. `headings` is the set of heading texts in that file; pass null to skip the
  * section-title check (unit tests). Decision-record checks happen in `checkClaims`.
  */
-export function parseClaims(
-  file: string,
-  text: string,
-  headings: Set<string> | null,
-): { theory: Theory; findings: Finding[] } {
+export function parseClaims(file: string, text: string, headings: Set<string> | null): Parsed {
   const theory = emptyTheory();
+  const anchors: Anchor[] = [];
   const findings: Finding[] = [];
   const lines = text.split("\n");
   let block: Block = { kind: "none" };
@@ -249,10 +258,29 @@ export function parseClaims(
       return fail(lineNo, `${kw} outside a decision`);
     if (SECTION_ONLY.has(kw) && block.kind !== "section")
       return fail(lineNo, `${kw} outside a section`);
-    if (kw === "fact" && block.kind === "none")
-      return fail(lineNo, "fact outside a decision or section");
-    if (!DECISION_ONLY.has(kw) && !SECTION_ONLY.has(kw) && kw !== "fact")
+    if ((kw === "fact" || kw === "at") && block.kind === "none")
+      return fail(lineNo, `${kw} outside a decision or section`);
+    if (!DECISION_ONLY.has(kw) && !SECTION_ONLY.has(kw) && kw !== "fact" && kw !== "at")
       return fail(lineNo, `unknown keyword: ${kw}`);
+
+    if (kw === "at") {
+      const m = AT.exec(rest);
+      if (!m) return fail(lineNo, 'at needs a path and an optional "quoted text"');
+      const needle = m[2] === undefined ? undefined : unescapeString(m[2]);
+      if (needle === null || needle === "") return fail(lineNo, "bad at text");
+      anchors.push({
+        path: m[1] ?? "",
+        ...(needle === undefined ? {} : { needle }),
+        ...(block.kind === "decision"
+          ? { decision: block.decision.id }
+          : block.kind === "section"
+            ? { section: block.section.title }
+            : {}),
+        file,
+        line: lineNo,
+      });
+      return;
+    }
 
     if (kw === "replaces" || kw === "depends") {
       const id = /^D\d+$/.exec(rest)?.[0];
@@ -316,14 +344,12 @@ export function parseClaims(
     if (fence.open) body.push({ line: lineNo, text: raw });
   });
   if (fence.open) fail(fence.open.start, "unclosed claim fence");
-  return { theory, findings };
+  return { theory, anchors, findings };
 }
 
-function mergeTheories(parts: { theory: Theory; findings: Finding[] }[]): {
-  theory: Theory;
-  findings: Finding[];
-} {
+function mergeTheories(parts: Parsed[]): Parsed {
   const theory = emptyTheory();
+  const anchors: Anchor[] = [];
   const findings: Finding[] = [];
   const seen = new Set<string>();
   for (const part of parts) {
@@ -338,8 +364,9 @@ function mergeTheories(parts: { theory: Theory; findings: Finding[] }[]): {
     }
     theory.sections.push(...part.theory.sections);
     theory.funs.push(...part.theory.funs);
+    anchors.push(...part.anchors);
   }
-  return { theory, findings };
+  return { theory, anchors, findings };
 }
 
 /** AGENTDOC_LEAN_EXE when set, otherwise the lake output next to this package. */
@@ -392,9 +419,35 @@ function runLean(exe: string, theory: Theory, file: string, line: number): Findi
   return out;
 }
 
-/** Structural claim-ref checks plus Lean. No fence means no Lean process. */
+/**
+ * `at` pointers resolve to a file or folder, and a quoted text occurs literally in that file.
+ * A replaced decision's pointers are skipped: its code may be gone.
+ */
+function checkAnchors(repo: Repo, theory: Theory, anchors: Anchor[]): Finding[] {
+  const dead = new Set(theory.decisions.flatMap((d) => d.replaces.map((r) => r.id)));
+  const out: Finding[] = [];
+  for (const a of anchors) {
+    if (a.decision && dead.has(a.decision)) continue;
+    const r = resolvePath(repo, a.file, a.path);
+    if (!r) {
+      out.push(finding(a.file, a.line, "claim-at", `path not found: ${a.path}`));
+      continue;
+    }
+    if (a.needle === undefined) continue;
+    const abs = join(repo.root, r);
+    if (statSync(abs).isDirectory()) {
+      out.push(finding(a.file, a.line, "claim-at", `${r} is a folder; quoted text needs a file`));
+      continue;
+    }
+    if (!readFileSync(abs, "utf8").includes(a.needle))
+      out.push(finding(a.file, a.line, "claim-at", `text not found in ${r}: "${a.needle}"`));
+  }
+  return out;
+}
+
+/** Structural claim-ref checks, code pointers, then Lean. No fence means no Lean process. */
 export function checkClaims(repo: Repo): Finding[] {
-  const parts: { theory: Theory; findings: Finding[] }[] = [];
+  const parts: Parsed[] = [];
   let first: { file: string; line: number } | undefined;
   for (const file of repo.files) {
     if (!file.endsWith(".md")) continue;
@@ -406,6 +459,7 @@ export function checkClaims(repo: Repo): Finding[] {
       (parsed.theory.decisions.length ||
         parsed.theory.sections.length ||
         parsed.theory.funs.length ||
+        parsed.anchors.length ||
         parsed.findings.length)
     )
       first = {
@@ -415,19 +469,21 @@ export function checkClaims(repo: Repo): Finding[] {
           parsed.theory.decisions[0]?.line ??
           parsed.theory.sections[0]?.line ??
           parsed.theory.funs[0]?.line ??
+          parsed.anchors[0]?.line ??
           1,
       };
     if (
       parsed.findings.length ||
       parsed.theory.decisions.length ||
       parsed.theory.sections.length ||
-      parsed.theory.funs.length
+      parsed.theory.funs.length ||
+      parsed.anchors.length
     )
       parts.push(parsed);
   }
   if (!first) return [];
 
-  const { theory, findings } = mergeTheories(parts);
+  const { theory, anchors, findings } = mergeTheories(parts);
   const design = repo.exists(repo.cfg.designDoc) ? repo.doc(repo.cfg.designDoc) : undefined;
   const records = design ? decisionRecords(design) : new Map();
   for (const d of theory.decisions) {
@@ -435,6 +491,7 @@ export function checkClaims(repo: Repo): Finding[] {
     if (!records.has(id))
       findings.push(finding(d.file, d.line, "claim-ref", `${d.id} has no record`));
   }
+  findings.push(...checkAnchors(repo, theory, anchors));
 
   const exe = leanExe();
   if (!("exe" in exe)) {

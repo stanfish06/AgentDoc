@@ -153,6 +153,76 @@ test("forbid, conflict, supersession and a replaces cycle", () => {
   expect(errors(run(cycle)).map((f) => f.message)).toEqual(["replaces cycle: D1 -> D2 -> D1"]);
 });
 
+test("at pointers: present, missing path, missing text, folder with text", () => {
+  const dir = copyTree(FIXTURE);
+  append(
+    dir,
+    "docs/design.md",
+    fence(`
+decision D1
+  infer owner(backend)
+  at backend/
+  at backend/src/main/java/App.java "class App"
+  at backend/src/main/java/Gone.java
+  at backend/src/main/java/App.java "class Booking"
+  at backend/ "class App"
+`),
+  );
+  expect(errors(run(dir)).map((f) => ({ rule: f.rule, message: f.message }))).toEqual([
+    { rule: "claim-at", message: "path not found: backend/src/main/java/Gone.java" },
+    {
+      rule: "claim-at",
+      message: 'text not found in backend/src/main/java/App.java: "class Booking"',
+    },
+    { rule: "claim-at", message: "backend is a folder; quoted text needs a file" },
+  ]);
+});
+
+test("at on a section is checked; at on a replaced decision is skipped", () => {
+  const dir = copyTree(FIXTURE);
+  append(
+    dir,
+    "docs/design.md",
+    fence(`
+decision D1
+  infer owner(backend)
+  at backend/Old.java
+decision D2
+  replaces D1
+  infer owner(backend)
+`),
+  );
+  append(
+    dir,
+    "docs/architecture.md",
+    fence('section "Storage"\n  depends D2\n  conclude owner(backend)\n  at web/Missing.tsx'),
+  );
+  expect(errors(run(dir)).map((f) => ({ file: f.file, message: f.message }))).toEqual([
+    { file: "docs/architecture.md", message: "path not found: web/Missing.tsx" },
+  ]);
+});
+
+test("at syntax errors", () => {
+  const text = fence(`
+at src/x.ts
+decision D1
+  at
+  at src/x.ts unquoted
+  at src/x.ts ""
+  at src/x.ts "ok \\"quoted\\""
+`);
+  const { anchors, findings } = parseClaims("docs/design.md", text, null);
+  expect(findings.map((f) => f.message)).toEqual([
+    "at outside a decision or section",
+    'at needs a path and an optional "quoted text"',
+    'at needs a path and an optional "quoted text"',
+    "bad at text",
+  ]);
+  expect(anchors).toEqual([
+    { path: "src/x.ts", needle: 'ok "quoted"', decision: "D1", file: "docs/design.md", line: 7 },
+  ]);
+});
+
 test("a decision id with no record is claim-ref", () => {
   const dir = copyTree(FIXTURE);
   append(dir, "docs/design.md", fence("decision D9\n  infer store(sqlite)"));

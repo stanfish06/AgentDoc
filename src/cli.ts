@@ -16,6 +16,7 @@ import {
   installSkill,
   intake,
 } from "./scaffold.ts";
+import { docMap, formatMap } from "./map.ts";
 import { walk } from "./walk.ts";
 
 const HELP = `agentdoc ${pkg.version}: check and scaffold agent docs
@@ -24,6 +25,7 @@ Usage:
   agentdoc init [--dir D] [--name N] [--summary S] [--module path=stack ...] [--lang en,zh] [--yes]
   agentdoc check [DIR] [--walk] [--lang en,zh]
   agentdoc walk [DIR]                             count route tokens
+  agentdoc map [DIR] [--json]                     doc-to-code pointers and file coverage
   agentdoc add module <path> [--stack S]
   agentdoc add decision "<title>" [--instead-of "<alternative>"]
   agentdoc add doc <module>-<topic>
@@ -45,6 +47,7 @@ const { values: v, positionals: pos } = parseArgs({
     stack: { type: "string" },
     "instead-of": { type: "string" },
     walk: { type: "boolean" },
+    json: { type: "boolean" },
     yes: { type: "boolean", short: "y" },
     help: { type: "boolean", short: "h" },
     version: { type: "boolean" },
@@ -123,6 +126,13 @@ function main(): number {
     }
     case "walk":
       return printWalk(resolve(rest[0] ?? v.dir ?? cwd)) ? 1 : 0;
+    case "map": {
+      // coverage is advisory: warnings only, exit 0
+      const map = docMap(openRepo(findRoot(resolve(rest[0] ?? v.dir ?? cwd))));
+      const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+      console.log(v.json ? JSON.stringify(map, null, 2) : formatMap(map, color));
+      return 0;
+    }
     case "add": {
       const [what, arg] = rest;
       const root = findRoot(resolve(v.dir ?? cwd));

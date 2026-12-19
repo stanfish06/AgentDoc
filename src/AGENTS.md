@@ -6,10 +6,11 @@ TypeScript CLI. Parses markdown, runs the structural rules, and sends claim fenc
 
 - `src/cli.ts`: commands and flags
 - `src/check.ts`: structural rules, then the claim check
-- `src/claim.ts`: fence parser and the Lean process
+- `src/claim.ts`: fence parser, `at` code pointers and the Lean process
 - `src/scaffold.ts`: init, add, intake, index
 - `src/refs.ts`: paths, section citations, decision records
 - `src/walk.ts`: route token budget
+- `src/map.ts`: doc-to-code map and file coverage
 
 ## Rules
 
