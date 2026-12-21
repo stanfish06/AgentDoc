@@ -1,5 +1,5 @@
 name = "agentdoc"
-version = "0.3.0"
+version = "0.3.1"
 defaultTargets = ["AgentDoc", "agentdoc-check"]
 
 [[lean_lib]]

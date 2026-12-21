@@ -1,6 +1,6 @@
 {
   "name": "@stanfish06/agentdoc",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "CLI that checks the structure of agent docs: AGENTS.md routing, decision records, HTML docs and the links between them",
   "license": "MIT",
   "type": "module",

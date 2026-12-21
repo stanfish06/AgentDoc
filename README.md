@@ -1,5 +1,7 @@
 # agentdoc
 
+[![npm](https://img.shields.io/npm/v/%40stanfish06%2Fagentdoc)](https://www.npmjs.com/package/@stanfish06/agentdoc)
+
 CLI that checks the structure of agent docs, and checks claim fences with a proved Horn solver. Prose stays unjudged, and a repository with no claim fence never starts the solver.
 
 ---
