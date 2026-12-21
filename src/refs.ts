@@ -1,8 +1,8 @@
 // References that docs make to files, sections and decision records. Shared by check and walk.
 import { lstatSync, readlinkSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
-import { type Doc, type Heading } from "./md.ts";
-import { type Repo } from "./repo.ts";
+import { type Doc, type Heading, type Span, slug } from "./md.ts";
+import { isHtmlDoc, isMarkdown, type Repo } from "./repo.ts";
 
 /** Folders a relative path in a doc may be relative to: the doc's folder, the root, its module, any module. */
 function bases(repo: Repo, file: string): string[] {
@@ -55,14 +55,15 @@ export type SectionRef = {
   strict: boolean;
 };
 
-const SECTION_LIST = /`([^`\s]+\.md)`\s*\(([^)]+)\)/g;
+const SECTION_LIST = /`([^`\s]+\.(?:md|html?))`\s*\(([^)]+)\)/g;
 const SECTION_IN = /\b([A-Z][\w-]*(?: (?:[a-z][\w-]*))*) in `([^`\s]+\.md)`/g;
 const NOT_HEADING =
   /^(D\d+|Read|See|Details|Notes?|More|Defined|Listed|Described|Documented|Stated|It|This|That)\b/;
 const TRAILING_NOUN = / (table|section|list|diagram|chapter)$/;
 
 /**
- * Section citations. Strict: `path.md` (A, B and C) lists headings of path.md.
+ * Section citations. Strict: `path.md` (A, B and C) lists headings of path.md, and
+ * `path.html` (a, b) lists reference targets of an HTML doc by id.
  * Loose: "Heading in `path.md`"; too ambiguous to report, so only walk uses it, and only when the heading exists.
  */
 export function sectionRefs(repo: Repo, file: string, doc: Doc): SectionRef[] {
@@ -75,15 +76,12 @@ export function sectionRefs(repo: Repo, file: string, doc: Doc): SectionRef[] {
         .split(/[,;]\s*/)
         .map((s) => s.replace(/^and\s+/, "").trim())
         .filter(Boolean);
-      // headings start with a capital; "(both languages)" or "(sizes, colour)" is prose
-      if (!items.every((s) => /^[A-Z]/.test(s) && !/\bD\d+\b/.test(s))) continue;
-      out.push({
-        line: i + 1,
-        target,
-        resolved: resolvePath(repo, file, target),
-        items,
-        strict: true,
-      });
+      const resolved = resolvePath(repo, file, target);
+      // headings start with a capital; "(both languages)" or "(sizes, colour)" is prose.
+      // An HTML target is named by its id, which is one word.
+      const shape = /\.html?$/.test(target) ? /^\S+$/ : /^[A-Z]/;
+      if (!items.every((s) => shape.test(s) && !/\bD\d+\b/.test(s))) continue;
+      out.push({ line: i + 1, target, resolved, items, strict: true });
     }
     for (const m of line.matchAll(SECTION_IN)) {
       const name = (m[1] ?? "").replace(TRAILING_NOUN, "");
@@ -110,6 +108,115 @@ export function findHeadings(doc: Doc, item: string): Heading[] | undefined {
   if (!/ and /.test(item)) return undefined;
   const parts = item.split(/ and /).map((p) => doc.headings.find((h) => norm(h.text) === norm(p)));
   return parts.every((h) => h) ? (parts as Heading[]) : undefined;
+}
+
+/** Split at the first #: an id may itself contain one. */
+export function splitFragment(s: string): [path: string, fragment: string | undefined] {
+  const i = s.indexOf("#");
+  return i === -1 ? [s, undefined] : [s.slice(0, i), s.slice(i + 1)];
+}
+
+/** Percent-decode, leaving text with a literal % as it is. */
+export const decode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/**
+ * The repo path and fragment a relative link names, or undefined for a URL or a template
+ * placeholder. A link with only a fragment targets its own file.
+ */
+export function linkTarget(
+  file: string,
+  href: string,
+): { target: string; own: boolean; anchor?: string } | undefined {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.includes("{")) return undefined;
+  const [raw, anchor] = splitFragment(href);
+  const path = decode(raw.replace(/\?.*$/, ""));
+  return {
+    target: path ? join(dirname(file), path).replace(/^\.\//, "") : file,
+    own: !path,
+    ...(anchor ? { anchor: decode(anchor) } : {}),
+  };
+}
+
+/**
+ * How a fragment resolves in a doc. Markdown: a heading slug. HTML doc: "ok" for a data-ref
+ * target, "undeclared" for an id nobody declared as a target. Other files are not checked.
+ */
+export function anchorState(
+  repo: Repo,
+  target: string,
+  anchor: string,
+): "ok" | "undeclared" | "missing" {
+  if (isMarkdown(target))
+    return repo.doc(target).headings.some((h) => slug(h.text) === anchor) ? "ok" : "missing";
+  if (!isHtmlDoc(repo, target)) return "ok";
+  const doc = repo.html(target);
+  if (doc.refs.some((r) => r.id === anchor)) return "ok";
+  return doc.ids.has(anchor) ? "undeclared" : "missing";
+}
+
+/** The HTML doc and fragment an inline code span such as `docs/web-panel.html#sidebar` names. */
+export function htmlTick(
+  repo: Repo,
+  file: string,
+  span: string,
+): { target: string; anchor?: string } | undefined {
+  const [path, anchor] = splitFragment(span);
+  // pathLike wants two segments; a bare `panel.html` beside the citing doc is still a path
+  const p = pathLike(repo, file, span) ?? (/^[\w.-]+\.html?$/.test(path) ? path : undefined);
+  const target = p && resolvePath(repo, file, p);
+  if (!target || !isHtmlDoc(repo, target)) return undefined;
+  return { target, ...(anchor ? { anchor: decode(anchor) } : {}) };
+}
+
+export type DocCite = { from: string; line: number; target: string; ref?: string };
+
+/** A doc that must be routed to: markdown under the docs folder, or an HTML doc. */
+export const isRoutedDoc = (repo: Repo, f: string) =>
+  isHtmlDoc(repo, f) || (isMarkdown(f) && f.startsWith(repo.cfg.docsDir + "/"));
+
+/**
+ * Every place a markdown or HTML doc names another doc: links, code-span paths and section
+ * citations. `ref` is the HTML reference target or the markdown heading that was named.
+ */
+export function docCites(repo: Repo): DocCite[] {
+  const out: DocCite[] = [];
+  const push = (from: string, line: number, target: string, ref?: string) => {
+    if (target !== from && isRoutedDoc(repo, target) && repo.exists(target))
+      out.push({ from, line, target, ...(ref ? { ref } : {}) });
+  };
+  const link = (from: string, l: Span) => {
+    const t = linkTarget(from, l.text);
+    if (t) push(from, l.line, t.target, t.anchor);
+  };
+  const tick = (from: string, s: Span) => {
+    const html = htmlTick(repo, from, s.text);
+    if (html) return push(from, s.line, html.target, html.anchor);
+    // a bare `design.md` beside the citing doc is a path too
+    const p = pathLike(repo, from, s.text) ?? (/^[\w.-]+\.md$/.test(s.text) ? s.text : undefined);
+    const target = p && resolvePath(repo, from, p);
+    if (target) push(from, s.line, target);
+  };
+  for (const from of repo.files) {
+    if (isMarkdown(from)) {
+      const doc = repo.doc(from);
+      doc.links.forEach((l) => link(from, l));
+      doc.ticks.forEach((t) => tick(from, t));
+      for (const ref of sectionRefs(repo, from, doc))
+        if (ref.resolved) for (const item of ref.items) push(from, ref.line, ref.resolved, item);
+    } else if (isHtmlDoc(repo, from)) {
+      const doc = repo.html(from);
+      if (!doc.hasBase)
+        doc.links.filter((l) => !l.text.startsWith("/")).forEach((l) => link(from, l));
+      doc.ticks.forEach((t) => tick(from, t));
+    }
+  }
+  return out;
 }
 
 const RANGE = /\bD(\d+)\s*(?:to|through|-|–|—|至|到)\s*D(\d+)\b/g;

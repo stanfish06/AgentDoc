@@ -29,6 +29,7 @@ flowchart LR
 | missing premise | a `require` whose head is not derived is reported on the section fact |
 | entailment | a `conclude` that does not follow from the named decisions is reported |
 | no fence | a tree with no claim fence does not start the Lean checker |
+| HTML doc | a page no markdown doc routes to, and a citation of a target that is gone, are each reported |
 
 ## Environment
 

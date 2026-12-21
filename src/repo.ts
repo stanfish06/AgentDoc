@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { type Config, loadConfig, CONFIG_FILE } from "./config.ts";
+import { type HtmlDoc, parseHtml } from "./html.ts";
 import { type Doc, parseDoc } from "./md.ts";
 
 export type Repo = {
@@ -12,6 +13,8 @@ export type Repo = {
   modules: string[];
   isGit: boolean;
   doc(rel: string): Doc;
+  /** parsed HTML doc; only for paths that pass isHtmlDoc */
+  html(rel: string): HtmlDoc;
   exists(rel: string): boolean;
   ignored(rel: string): boolean;
 };
@@ -85,6 +88,7 @@ export function openRepo(root: string, overrides: Partial<Config> = {}): Repo {
           .map((l) => join(dirname(f), l.replace(/^\//, ""))),
       ));
   const docs = new Map<string, Doc>();
+  const htmlDocs = new Map<string, HtmlDoc>();
   const ignoredCache = new Map<string, boolean>();
   return {
     root,
@@ -97,6 +101,14 @@ export function openRepo(root: string, overrides: Partial<Config> = {}): Repo {
       if (!d) {
         d = parseDoc(readFileSync(join(root, rel), "utf8"));
         docs.set(rel, d);
+      }
+      return d;
+    },
+    html(rel) {
+      let d = htmlDocs.get(rel);
+      if (!d) {
+        d = parseHtml(readFileSync(join(root, rel), "utf8"));
+        htmlDocs.set(rel, d);
       }
       return d;
     },
@@ -117,3 +129,7 @@ export function openRepo(root: string, overrides: Partial<Config> = {}): Repo {
 }
 
 export const isMarkdown = (f: string) => f.endsWith(".md");
+
+/** HTML counts as a doc only under the docs folder; elsewhere it is application code. */
+export const isHtmlDoc = (repo: Pick<Repo, "cfg">, f: string) =>
+  f.startsWith(repo.cfg.docsDir + "/") && /\.html?$/.test(f);

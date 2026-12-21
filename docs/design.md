@@ -7,6 +7,7 @@ Each record states the context, the decision, the alternatives considered and th
 | D1 | Structural checks stay | dropping the v1 layout rules |
 | D2 | Coherence is a proved Horn checker | an LLM doc judge |
 | D3 | Claim fences are the only formal surface | judging prose |
+| D4 | HTML docs are free-form and routed from markdown | a required HTML skeleton, or HTML rendered from markdown |
 
 ## D1. Structural checks stay
 
@@ -64,4 +65,24 @@ decision D3
   infer formal_surface(claim_fence)
   forbid formal_surface(prose)
   at src/claim.ts "export function parseClaims"
+```
+
+## D4. HTML docs are free-form and routed from markdown
+
+Context: markdown cannot show a UI layout or a diagram with real geometry. An HTML file can, but an agent cannot load part of one by heading, and a page that no doc points at is never read.
+
+Decision: a file ending in `.html` under `docs/` is a doc. Its content is free-form. Markdown stays the router: every HTML doc must be reachable from a markdown doc. An element that has an `id` and a `data-ref` attribute is a reference target, and other docs cite it as `file.html#id`. HTML is checked structurally only and is never sent to the Lean checker.
+
+Alternatives:
+
+- a required HTML skeleton, or HTML rendered from markdown: a skeleton limits what a mockup or a diagram may contain, and a render step limits the page to what markdown can express.
+
+Consequences: `src/html.ts` reads ids, `data-ref` targets, `href` and `src` values, `<code>` paths and visible text, and nothing else. Check reports a page nothing routes to, a link or fragment that does not resolve, a `data-ref` element with no `id`, and a target id used twice. A citation of an id without `data-ref`, a script or stylesheet loaded from a URL, and a dead fragment inside the same page are warnings. A walk counts a cited target as that element's source. `agentdoc read file.html#id` prints that source. HTML outside `docs/` is application code and is not parsed. HTML docs have no language mirrors.
+
+```claim
+decision D4
+  infer html_docs(structural)
+  forbid html_docs(formal)
+  at src/html.ts "export function parseHtml"
+  at src/check.ts "// HTML docs: content is free-form"
 ```

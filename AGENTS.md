@@ -1,6 +1,6 @@
 # agentdoc
 
-CLI that checks agent-doc structure, and checks claim fences with a Horn solver. It never calls a model. Read `docs/architecture.md` (Layout and Claims) and records D1 to D3 in `docs/design.md`.
+CLI that checks agent-doc structure, and checks claim fences with a Horn solver. It never calls a model. Read `docs/architecture.md` (Layout and Claims) and records D1 to D4 in `docs/design.md`.
 
 ## Modules
 

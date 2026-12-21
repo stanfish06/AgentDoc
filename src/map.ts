@@ -4,8 +4,8 @@ import { statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseClaims } from "./claim.ts";
 import { type Doc } from "./md.ts";
-import { decisionRecords, pathLike, resolvePath } from "./refs.ts";
-import { isMarkdown, type Repo } from "./repo.ts";
+import { decisionRecords, docCites, linkTarget, pathLike, resolvePath } from "./refs.ts";
+import { isHtmlDoc, isMarkdown, type Repo } from "./repo.ts";
 
 export type PointerKind = "at" | "path" | "link";
 export type Target = { path: string; dir: boolean; kind: PointerKind; line: number };
@@ -36,9 +36,12 @@ export type MapWarning = {
   total: number;
   message: string;
 };
+/** A data-ref target of an HTML doc and the docs that cite it by id or title. */
+export type RefUse = { file: string; id: string; title: string; line: number; citedBy: string[] };
 export type DocMap = {
   minPinned: number;
   items: Item[];
+  refs: RefUse[];
   modules: ModuleCov[];
   warnings: MapWarning[];
 };
@@ -70,14 +73,14 @@ function sectionOwner(repo: Repo, file: string, title: string, line: number): Ow
   return { owner: `${file} § ${title}`, file, line: h?.line ?? line };
 }
 
-/** Resolve a doc reference to a non-markdown repo path, or undefined. */
+/** Resolve a doc reference to a repo path that is not itself a doc, or undefined. */
 function codeTarget(
   repo: Repo,
   file: string,
   p: string,
 ): { path: string; dir: boolean } | undefined {
   const r = resolvePath(repo, file, p);
-  if (!r || isMarkdown(r)) return undefined;
+  if (!r || isMarkdown(r) || isHtmlDoc(repo, r)) return undefined;
   return { path: r, dir: statSync(join(repo.root, r)).isDirectory() };
 }
 
@@ -116,10 +119,45 @@ function collectItems(repo: Repo): Item[] {
       add(o, { ...r, kind: "at", line: a.line });
     }
   }
+  // an HTML doc's pointers belong to the enclosing reference target, else to the file
+  for (const file of repo.files.filter((f) => isHtmlDoc(repo, f))) {
+    const doc = repo.html(file);
+    const owner = (ref: string | undefined, line: number): Owner => {
+      const r = doc.refs.find((x) => x.id === ref);
+      return r ? { owner: `${file} § ${r.id}`, file, line: r.line } : { owner: file, file, line };
+    };
+    for (const t of doc.ticks) {
+      const p = pathLike(repo, file, t.text);
+      const r = p && codeTarget(repo, file, p);
+      if (r) add(owner(t.ref, 1), { ...r, kind: "path", line: t.line });
+    }
+    for (const l of doc.hasBase ? [] : doc.links) {
+      const t = l.text.startsWith("/") ? undefined : linkTarget(file, l.text);
+      const r = t && !t.own && codeTarget(repo, "", t.target);
+      if (r) add(owner(l.ref, 1), { ...r, kind: "link", line: l.line });
+    }
+  }
   const rank = (o: string) => Number(/^D(\d+)$/.exec(o)?.[1] ?? Infinity);
   return [...items.values()].sort(
     (a, b) => rank(a.owner) - rank(b.owner) || a.file.localeCompare(b.file) || a.line - b.line,
   );
+}
+
+function collectRefs(repo: Repo): RefUse[] {
+  const cites = docCites(repo);
+  return repo.files
+    .filter((f) => isHtmlDoc(repo, f))
+    .flatMap((file) =>
+      repo.html(file).refs.map((r) => ({
+        file,
+        id: r.id,
+        title: r.title,
+        line: r.line,
+        citedBy: [
+          ...new Set(cites.filter((c) => c.target === file && c.ref === r.id).map((c) => c.from)),
+        ],
+      })),
+    );
 }
 
 export function docMap(repo: Repo): DocMap {
@@ -169,7 +207,7 @@ export function docMap(repo: Repo): DocMap {
       });
     }
   }
-  return { minPinned: min, items, modules, warnings };
+  return { minPinned: min, items, refs: collectRefs(repo), modules, warnings };
 }
 
 /** Human output. Color only on a terminal without NO_COLOR. */
@@ -187,6 +225,18 @@ export function formatMap(map: DocMap, color: boolean): string {
     out.push(`  ${bold(it.owner)}  ${dim(`${it.file}:${it.line}`)}`);
     for (const t of it.targets)
       out.push(`    ${dim(t.kind.padEnd(4))}  ${t.path}${t.dir ? "/" : ""}`);
+  }
+  if (map.refs.length) {
+    out.push("", bold("HTML references"), "");
+    const width = Math.max(...map.refs.map((r) => r.id.length));
+    const titles = Math.max(...map.refs.map((r) => r.title.length));
+    let file = "";
+    for (const r of map.refs) {
+      if (r.file !== file) out.push(`  ${bold((file = r.file))}`);
+      const by = r.citedBy.length ? `cited by ${r.citedBy.join(", ")}` : "not cited";
+      const title = titles ? `  ${r.title.padEnd(titles)}` : "";
+      out.push(`    #${r.id.padEnd(width)}${title}  ${dim(by)}`);
+    }
   }
   out.push("", bold("Code coverage"), "");
   for (const m of map.modules) {

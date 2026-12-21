@@ -13,6 +13,7 @@ import architectureTpl from "../templates/architecture.md" with { type: "text" }
 import decisionTpl from "../templates/decision.md" with { type: "text" };
 import conflictsTpl from "../templates/design-conflicts.md" with { type: "text" };
 import designTpl from "../templates/design.md" with { type: "text" };
+import docHtmlTpl from "../templates/doc.html" with { type: "text" };
 import docTpl from "../templates/doc.md" with { type: "text" };
 import docsAgentsTpl from "../templates/docs-agents.md" with { type: "text" };
 import makefileTpl from "../templates/Makefile" with { type: "text" };
@@ -31,6 +32,9 @@ import {
 import { parseDoc } from "./md.ts";
 import { decisionRecords } from "./refs.ts";
 import { openRepo } from "./repo.ts";
+
+// bun's types declare every *.html import as an HTMLBundle; `with { type: "text" }` yields the string
+const docHtml = docHtmlTpl as unknown as string;
 
 export type Result = { written: string[]; skipped: string[]; notes: string[] };
 const result = (): Result => ({ written: [], skipped: [], notes: [] });
@@ -310,7 +314,8 @@ export function index(root: string, insteadOf: Record<number, string> = {}): Res
   return r;
 }
 
-export function addDoc(root: string, name: string): Result {
+/** Add a markdown doc with its language mirrors, or one HTML doc that a markdown doc must then route to. */
+export function addDoc(root: string, name: string, html = false): Result {
   const r = result();
   const cfg = loadConfig(root);
   if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(name))
@@ -325,7 +330,11 @@ export function addDoc(root: string, name: string): Result {
   if (!prefixes.has(prefix))
     throw new Error(`prefix "${prefix}" is not a module; known: ${[...prefixes].join(", ")}`);
   const title = name.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
-  writeDoc(root, `${cfg.docsDir}/${name}.md`, render(docTpl, { title }), cfg.langs, r);
+  if (html) {
+    const rel = `${cfg.docsDir}/${name}.html`;
+    writeNew(root, rel, render(docHtml, { title, name, lang: cfg.langs[0] ?? "en" }), r);
+    r.notes.push(`cite ${rel} from a markdown doc; check reports an HTML doc nothing routes to`);
+  } else writeDoc(root, `${cfg.docsDir}/${name}.md`, render(docTpl, { title }), cfg.langs, r);
   return r;
 }
 

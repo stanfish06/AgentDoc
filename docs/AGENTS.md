@@ -10,6 +10,8 @@ Decisions live in `docs/design.md`, one record per decision, cited by ID (`D` an
 
 Claim fences in decision records and in `docs/architecture.md` are the formal claims. Read `docs/architecture.md` (Claims).
 
+A doc that needs graphics, such as a UI design or a diagram with real geometry, is an `.html` file in `docs/` with free-form content. Give each part another doc should cite an `id` and a `data-ref` attribute, and cite it from markdown as `file.html#id`. Every HTML doc is routed from a markdown doc. `agentdoc add doc <module>-<topic> --html` starts one.
+
 Be concise and explicit: say what it does, not how it feels. Use `mermaid` diagrams alongside words for architecture, lifecycles, state and workflows.
 
 Do not add status or date lines such as "Draft, 2026-11-29" or "Last updated"; git history records when a document changed.

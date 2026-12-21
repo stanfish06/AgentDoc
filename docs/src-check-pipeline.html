@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Check pipeline</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --fg: #1c1c1e;
+        --muted: #636366;
+        --rule: #d1d1d6;
+        --html: #d95319;
+        --md: #0072bd;
+        --lean: #7e2f8e;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --fg: #f2f2f7;
+          --muted: #aeaeb2;
+          --rule: #48484a;
+          --html: #ff8a50;
+          --md: #4dbeee;
+          --lean: #c58ad6;
+        }
+      }
+      body {
+        font: 16px/1.55 system-ui, sans-serif;
+        color: var(--fg);
+        max-width: 56rem;
+        margin: 3rem auto;
+        padding: 0 1.5rem;
+      }
+      h1 {
+        font-size: 1.75rem;
+        margin: 0 0 0.5rem;
+      }
+      h2 {
+        font-size: 1.2rem;
+        margin: 3rem 0 0.75rem;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin-top: 1.5rem;
+      }
+      svg text {
+        font: 14px system-ui, sans-serif;
+        fill: var(--fg);
+        text-anchor: middle;
+      }
+      svg .title {
+        font-weight: 600;
+      }
+      svg .sub,
+      svg .label {
+        font-size: 13px;
+        fill: var(--muted);
+      }
+      svg rect {
+        stroke-width: 1.5;
+        fill-opacity: 0.1;
+      }
+      .html rect { stroke: var(--html); fill: var(--html); }
+      .md rect { stroke: var(--md); fill: var(--md); }
+      .lean rect { stroke: var(--lean); fill: var(--lean); }
+      .out rect { stroke: var(--muted); fill: var(--muted); }
+      svg .flow {
+        stroke: var(--muted);
+        stroke-width: 1.5;
+        fill: none;
+        marker-end: url(#tip);
+      }
+      svg #tip path {
+        fill: var(--muted);
+      }
+      svg a:hover rect {
+        fill-opacity: 0.22;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 0.55rem 1rem 0.55rem 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      th {
+        font-weight: 600;
+      }
+      td:first-child,
+      td:nth-child(2) {
+        white-space: nowrap;
+      }
+      pre {
+        margin: 0.75rem 0 1.25rem;
+        overflow-x: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Check pipeline</h1>
+    <p>
+      How <code>agentdoc check</code> turns markdown and HTML docs into findings. This page is
+      itself an HTML doc under record D4, and each section below is a reference target.
+    </p>
+
+    <section id="pipeline" data-ref="Pipeline">
+      <h2>Pipeline</h2>
+      <p>
+        Both doc types reach the same structural rules. Only markdown carries claim fences, so
+        only markdown reaches the Lean checker. Each box with a file name opens that file.
+      </p>
+      <svg viewBox="0 0 880 330" role="img" aria-labelledby="pipeline-title">
+        <title id="pipeline-title">Docs flow through the parsers and the rules to findings</title>
+        <defs>
+          <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L10 5 L0 10 z" />
+          </marker>
+        </defs>
+        <g class="html">
+          <rect x="20" y="30" width="170" height="60" rx="8" />
+          <text x="105" y="56" class="title">HTML docs</text>
+          <text x="105" y="75" class="sub">docs/*.html</text>
+        </g>
+        <g class="md">
+          <rect x="20" y="140" width="170" height="60" rx="8" />
+          <text x="105" y="166" class="title">Markdown docs</text>
+          <text x="105" y="185" class="sub">AGENTS.md, docs/*.md</text>
+        </g>
+        <a href="../src/html.ts">
+          <g class="html">
+            <rect x="240" y="30" width="170" height="60" rx="8" />
+            <text x="325" y="56" class="title">Parse HTML</text>
+            <text x="325" y="75" class="sub">src/html.ts</text>
+          </g>
+        </a>
+        <a href="../src/md.ts">
+          <g class="md">
+            <rect x="240" y="140" width="170" height="60" rx="8" />
+            <text x="325" y="166" class="title">Parse markdown</text>
+            <text x="325" y="185" class="sub">src/md.ts</text>
+          </g>
+        </a>
+        <a href="../src/check.ts">
+          <g class="out">
+            <rect x="460" y="85" width="170" height="60" rx="8" />
+            <text x="545" y="111" class="title">Structural rules</text>
+            <text x="545" y="130" class="sub">src/check.ts</text>
+          </g>
+        </a>
+        <g class="out">
+          <rect x="690" y="85" width="170" height="60" rx="8" />
+          <text x="775" y="111" class="title">Findings</text>
+          <text x="775" y="130" class="sub">file, line, rule</text>
+        </g>
+        <a href="../src/claim.ts">
+          <g class="lean">
+            <rect x="460" y="250" width="170" height="60" rx="8" />
+            <text x="545" y="276" class="title">Claim fences</text>
+            <text x="545" y="295" class="sub">src/claim.ts</text>
+          </g>
+        </a>
+        <a href="../AgentDoc/Check.lean">
+          <g class="lean">
+            <rect x="690" y="250" width="170" height="60" rx="8" />
+            <text x="775" y="276" class="title">Horn checker</text>
+            <text x="775" y="295" class="sub">AgentDoc/Check.lean</text>
+          </g>
+        </a>
+        <path class="flow" d="M190 60 H240" />
+        <path class="flow" d="M190 170 H240" />
+        <path class="flow" d="M410 60 L460 100" />
+        <path class="flow" d="M410 170 L460 130" />
+        <path class="flow" d="M630 115 H690" />
+        <path class="flow" d="M325 200 V280 H460" />
+        <path class="flow" d="M630 280 H690" />
+        <path class="flow" d="M775 250 V145" />
+        <text x="392" y="272" class="label">claim fences</text>
+      </svg>
+    </section>
+
+    <section id="html-rules" data-ref="HTML rules">
+      <h2>HTML rules</h2>
+      <p>
+        The content of a page is free-form. These rules read what a page declares and what it
+        points at. The <code>path</code>, <code>make</code>, <code>decision-ref</code> and
+        <code>todo</code> rules also apply, reading <code>&lt;code&gt;</code> elements and
+        visible text the way they read markdown.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Severity</th>
+            <th>Reported when</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>orphan</td>
+            <td>error</td>
+            <td>No doc outside the docs folder routes to the page, directly or through other docs.</td>
+          </tr>
+          <tr>
+            <td>link</td>
+            <td>error</td>
+            <td>An href or src names a local file that does not exist.</td>
+          </tr>
+          <tr>
+            <td>anchor</td>
+            <td>error</td>
+            <td>A fragment into another doc names no heading or id.</td>
+          </tr>
+          <tr>
+            <td>anchor</td>
+            <td>warning</td>
+            <td>A fragment into the same page names no id. Mockups use these as placeholders.</td>
+          </tr>
+          <tr>
+            <td>section-ref</td>
+            <td>error</td>
+            <td>A section list names a target the page does not declare.</td>
+          </tr>
+          <tr>
+            <td>ref</td>
+            <td>error</td>
+            <td>An element has data-ref and no id.</td>
+          </tr>
+          <tr>
+            <td>ref</td>
+            <td>warning</td>
+            <td>A doc cites an id that has no data-ref.</td>
+          </tr>
+          <tr>
+            <td>duplicate-id</td>
+            <td>error</td>
+            <td>The id of a reference target appears more than once in the page.</td>
+          </tr>
+          <tr>
+            <td>remote-asset</td>
+            <td>warning</td>
+            <td>A script or stylesheet loads from a URL, so the page needs the network.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="citing" data-ref="Citing">
+      <h2>Citing</h2>
+      <p>
+        A reference target is any element with an id and a data-ref attribute. The id is the
+        address. The data-ref value is an optional label and is never an address.
+      </p>
+      <pre>&lt;section id="sidebar" data-ref="Sidebar layout"&gt; ... &lt;/section&gt;</pre>
+      <p>Markdown cites it by id: in a section list, as one path, or as a link.</p>
+      <pre>
+Read `docs/web-settings.html` (sidebar, toolbar).
+The panel is `docs/web-settings.html#sidebar`.
+See [the sidebar](web-settings.html#sidebar).</pre>
+      <p>An agent loads one target without the rest of the page.</p>
+      <pre>agentdoc read docs/web-settings.html#sidebar</pre>
+    </section>
+  </body>
+</html>

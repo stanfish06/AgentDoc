@@ -126,6 +126,80 @@ $ agentdoc map --json
 }
 ```
 
+**Silence a finding.** Fix the doc when the finding is right. When it is a false positive, name the rule in a comment: `agentdoc-ignore <rule>` covers its own line and the next line, and `agentdoc-ignore-file <rule>` covers the file. The comment syntax is the file's own, so it works in markdown, HTML and a `Makefile`.
+
+```markdown
+<!-- agentdoc-ignore path -->
+The old layout kept handlers in `src/handlers/`.
+```
+
+`rules` in `agentdoc.json` sets a rule to `off`, `warn` or `error` for the whole tree:
+
+```json
+{ "rules": { "remote-asset": "off", "ref": "error" } }
+```
+
+**Read findings as JSON.** `check --json` prints one document with the counts and the findings; with `--walk` it adds the routes. The exit code is the same as without `--json`.
+
+```console
+$ agentdoc check --json
+{
+  "errors": 1,
+  "warnings": 0,
+  "findings": [
+    {
+      "file": "backend/AGENTS.md",
+      "line": 11,
+      "rule": "link",
+      "severity": "error",
+      "message": "link target not found: ../docs/tests.md"
+    }
+  ]
+}
+```
+
+**Add an HTML doc.** Markdown routes; an `.html` file under `docs/` holds what markdown cannot show, such as a UI design. The content is free-form. `add doc --html` writes a starter page, and `check` reports it until a markdown doc routes to it.
+
+```console
+$ agentdoc add doc web-settings --html
+wrote   docs/web-settings.html
+note    cite docs/web-settings.html from a markdown doc; check reports an HTML doc nothing routes to
+$ agentdoc check
+docs/web-settings.html:1  error  orphan  no markdown doc routes to this file
+docs/web-settings.html:18  error  todo  unfilled TODO(fill) marker
+docs/web-settings.html:24  error  todo  unfilled TODO(fill) marker
+```
+
+An element with an `id` and a `data-ref` attribute is a reference target. Markdown cites it as `docs/web-settings.html#sidebar`, as a link, or in a section list such as "Read `docs/web-settings.html` (sidebar, toolbar)". The `data-ref` value is an optional label; citations use the `id`. `check` reports a citation whose target is gone. `read` prints one target without the rest of the page, and `--walk` counts only that element. `map` lists each target with the docs that cite it:
+
+```console
+$ agentdoc read docs/src-check-pipeline.html#citing
+<section id="citing" data-ref="Citing">
+      <h2>Citing</h2>
+      <p>
+        A reference target is any element with an id and a data-ref attribute. The id is the
+        address. The data-ref value is an optional label and is never an address.
+      </p>
+      <pre>&lt;section id="sidebar" data-ref="Sidebar layout"&gt; ... &lt;/section&gt;</pre>
+      <p>Markdown cites it by id: in a section list, as one path, or as a link.</p>
+      <pre>
+Read `docs/web-settings.html` (sidebar, toolbar).
+The panel is `docs/web-settings.html#sidebar`.
+See [the sidebar](web-settings.html#sidebar).</pre>
+      <p>An agent loads one target without the rest of the page.</p>
+      <pre>agentdoc read docs/web-settings.html#sidebar</pre>
+    </section>
+$ agentdoc map
+...
+HTML references
+
+  docs/src-check-pipeline.html
+    #pipeline    Pipeline    cited by docs/architecture.md, src/AGENTS.md
+    #html-rules  HTML rules  cited by docs/architecture.md, src/AGENTS.md
+    #citing      Citing      cited by docs/architecture.md
+...
+```
+
 **Point a claim at code.** Add `at path` or `at path "text"` inside a decision or section. `check` fails when the path is gone or the file no longer contains the text.
 
 ```text

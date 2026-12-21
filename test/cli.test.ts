@@ -65,3 +65,71 @@ test("errors exit 2 with a message", () => {
   expect(r.code).toBe(2);
   expect(r.err).toContain('prefix "nope"');
 });
+
+test("read prints an HTML reference target, a markdown section, or lists the targets on a miss", () => {
+  const dir = copyTree(FIXTURE);
+  const el = cli(["read", "docs/web-booking.html#room-list"], dir);
+  expect(el.code).toBe(0);
+  expect(el.out).toStartWith('<section id="room-list" data-ref="Room list">');
+  expect(el.out).toEndWith("</section>\n");
+  expect(el.out).not.toContain("Booking form");
+  // the data-ref title is a label, not an address
+  expect(cli(["read", "docs/web-booking.html#Room list"], dir).code).toBe(2);
+  const md = cli(["read", "docs/architecture.md#storage"], dir);
+  expect(md.out).toBe("## Storage\n\nPostgreSQL, written only by `backend/` (D1).\n");
+  const miss = cli(["read", "docs/web-booking.html#gone"], dir);
+  expect(miss.code).toBe(2);
+  expect(miss.err).toContain("targets: #room-list #booking-form");
+  // a literal % is not an encoding error
+  expect(cli(["read", "docs/web-booking.html#100%"], dir).err).toContain(
+    "no reference target #100%",
+  );
+  // --dir selects the repo when run from somewhere else
+  expect(cli(["read", "docs/web-booking.html#room-list", "--dir", dir], tempDir()).out).toBe(
+    el.out,
+  );
+});
+
+test("add doc --html writes one page and says it needs a route", () => {
+  const dir = copyTree(FIXTURE);
+  const r = cli(["add", "doc", "web-settings", "--html"], dir);
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("wrote   docs/web-settings.html");
+  expect(r.out).toContain("note    cite docs/web-settings.html from a markdown doc");
+});
+
+test("check --json prints findings and counts as one document; --walk adds the routes", () => {
+  const dir = copyTree(FIXTURE);
+  replaceIn(dir, "backend/AGENTS.md", "../docs/testing.md#rules", "../docs/tests.md");
+  const r = cli(["check", dir, "--json"]);
+  expect(r.code).toBe(1);
+  const report = JSON.parse(r.out);
+  expect(report).toEqual({
+    errors: 1,
+    warnings: 0,
+    findings: [
+      {
+        file: "backend/AGENTS.md",
+        line: expect.any(Number),
+        rule: "link",
+        severity: "error",
+        message: "link target not found: ../docs/tests.md",
+      },
+    ],
+  });
+  const walked = JSON.parse(cli(["check", copyTree(FIXTURE), "--walk", "--json"]).out);
+  expect(walked.errors).toBe(0);
+  expect(walked.budget).toBe(8000);
+  expect(walked.routes.map((x: { entry: string }) => x.entry)).toContain("web/AGENTS.md");
+  const routes = JSON.parse(cli(["walk", copyTree(FIXTURE), "--json"]).out);
+  expect(routes.routes[0]).toMatchObject({ over: false, parts: expect.any(Array) });
+});
+
+test("check --walk prints the routes even when check has errors", () => {
+  const dir = copyTree(FIXTURE);
+  replaceIn(dir, "backend/AGENTS.md", "../docs/testing.md#rules", "../docs/tests.md");
+  const r = cli(["check", dir, "--walk"]);
+  expect(r.code).toBe(1);
+  expect(r.out).toContain("1 errors, 0 warnings");
+  expect(r.out).toContain("ok    backend/AGENTS.md");
+});
