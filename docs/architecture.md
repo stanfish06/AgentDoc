@@ -47,7 +47,7 @@ section "Coherence"
   at AgentDoc/Check.lean "def runCheck"
 ```
 
-When a file contains a claim fence, `src/claim.ts` sends the parsed theory to the Lean executable and prints the findings it returns. A missing executable is one error. This module does not invent a verdict in TypeScript.
+When a file contains a claim fence, `src/claim.ts` sends the parsed theory to the Lean executable and prints the findings it returns. A path in `AGENTDOC_LEAN_EXE` that does not exist is one `claim-lean` error. With no checker installed at all, which is how the npm package ships, check reports one `claim-unchecked` warning and leaves the fences undecided. This module does not invent a verdict in TypeScript.
 
 Clauses are range-restricted Horn. `given` is an axiom for both obligations and conclusions. A section `fact` counts for obligations only. `infer` on a live decision derives. `replaces` drops the named decision from the live theory. `fun` declares that the last argument is a value.
 

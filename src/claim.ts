@@ -1,5 +1,6 @@
 // Claim fences are the only formal surface. This file parses them and asks the Lean
 // executable for findings. It does not decide whether a claim follows.
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { Finding } from "./check.ts";
@@ -369,31 +370,31 @@ function mergeTheories(parts: Parsed[]): Parsed {
   return { theory, anchors, findings };
 }
 
-/** AGENTDOC_LEAN_EXE when set, otherwise the lake output next to this package. */
-export function leanExe(): { exe: string } | { missing: string } {
+/**
+ * AGENTDOC_LEAN_EXE when set, otherwise the lake output next to this package. `configured`
+ * tells a path the user named and that is gone from a checker that was never installed: the
+ * npm package ships without the Lean executable.
+ */
+export function leanExe(): { exe: string } | { missing: string; configured: boolean } {
   const env = process.env.AGENTDOC_LEAN_EXE;
   if (env !== undefined) {
     if (env && existsSync(env)) return { exe: env };
-    return { missing: env || "(empty AGENTDOC_LEAN_EXE)" };
+    return { missing: env || "(empty AGENTDOC_LEAN_EXE)", configured: true };
   }
-  const bundled = join(import.meta.dir, "../.lake/build/bin/agentdoc-check");
+  const bundled = join(import.meta.dirname, "../.lake/build/bin/agentdoc-check");
   if (existsSync(bundled)) return { exe: bundled };
-  return { missing: bundled };
+  return { missing: bundled, configured: false };
 }
 
 function runLean(exe: string, theory: Theory, file: string, line: number): Finding[] {
-  const proc = Bun.spawnSync([exe], {
-    stdin: Buffer.from(JSON.stringify(theory)),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (proc.exitCode !== 0) {
-    const err = proc.stderr.toString().trim();
-    return [finding(file, line, "claim-lean", err || `Lean checker exited ${proc.exitCode}`)];
+  const proc = spawnSync(exe, [], { input: JSON.stringify(theory), encoding: "utf8" });
+  if (proc.status !== 0) {
+    const err = (proc.stderr ?? "").trim() || proc.error?.message;
+    return [finding(file, line, "claim-lean", err || `Lean checker exited ${proc.status}`)];
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(proc.stdout.toString());
+    parsed = JSON.parse(proc.stdout);
   } catch {
     return [finding(file, line, "claim-lean", "Lean checker returned invalid JSON")];
   }
@@ -495,8 +496,19 @@ export function checkClaims(repo: Repo): Finding[] {
 
   const exe = leanExe();
   if (!("exe" in exe)) {
+    // a named path that is gone is a broken setup; no checker at all leaves the fences unchecked
     findings.push(
-      finding(first.file, first.line, "claim-lean", `Lean checker not found: ${exe.missing}`),
+      exe.configured
+        ? finding(first.file, first.line, "claim-lean", `Lean checker not found: ${exe.missing}`)
+        : {
+            ...finding(
+              first.file,
+              first.line,
+              "claim-unchecked",
+              "claim fences are not checked: the Lean checker is not installed; build it from the agentdoc repo and set AGENTDOC_LEAN_EXE",
+            ),
+            severity: "warn",
+          },
     );
     return findings;
   }

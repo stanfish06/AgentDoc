@@ -20,12 +20,14 @@ flowchart LR
 | types | tsc | `src/` and `test/` | `bun run typecheck` |
 | lint | oxlint | `src/` and `test/` | `bun run lint` |
 | format | oxfmt | `src/` and `test/` | `bun run fmt:check` |
+| package | npm, node | the packed tarball installs and runs without bun or Lean | `make pack` |
 
 ## End-to-end flows
 
 | Flow | Passes when |
 | --- | --- |
 | self-check | `make check` exits 0 on this repo |
+| npm install | the installed package checks a tree, and a claim fence gives one `claim-unchecked` warning with exit 0 |
 | missing premise | a `require` whose head is not derived is reported on the section fact |
 | entailment | a `conclude` that does not follow from the named decisions is reported |
 | no fence | a tree with no claim fence does not start the Lean checker |
@@ -33,7 +35,7 @@ flowchart LR
 
 ## Environment
 
-`make check` needs bun, and Lean 4.37.1 on `PATH` via elan (`~/.elan/bin`). The docs target builds the Lean executable before `bun src/cli.ts check --walk`. Unit tests spawn that executable. Details are in `docs/development.md`.
+`make pack` needs bun, node 22 or later and npm. `make check` needs bun, and Lean 4.37.1 on `PATH` via elan (`~/.elan/bin`). The docs target builds the Lean executable before `bun src/cli.ts check --walk`. Unit tests spawn that executable. Details are in `docs/development.md`.
 
 ## Rules
 

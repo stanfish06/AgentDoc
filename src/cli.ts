@@ -1,4 +1,5 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
+import { readSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import skill from "../skill/SKILL.md" with { type: "text" };
@@ -40,7 +41,7 @@ Usage:
 `;
 
 const { values: v, positionals: pos } = parseArgs({
-  args: Bun.argv.slice(2),
+  args: process.argv.slice(2),
   allowPositionals: true,
   options: {
     dir: { type: "string" },
@@ -122,7 +123,20 @@ function readPart(cwd: string, spec: string): string {
 
 function ask(question: string, fallback: string): string {
   if (v.yes || !process.stdin.isTTY) return fallback;
-  return prompt(`${question}${fallback ? ` [${fallback}]` : ""}:`)?.trim() || fallback;
+  process.stdout.write(`${question}${fallback ? ` [${fallback}]` : ""}: `);
+  return readLine().trim() || fallback;
+}
+
+/** One line from stdin, read synchronously: node has no prompt(). */
+function readLine(): string {
+  const bytes: number[] = [];
+  const buf = Buffer.alloc(1);
+  try {
+    while (readSync(0, buf, 0, 1, null) === 1 && buf[0] !== 10) bytes.push(buf[0] ?? 0);
+  } catch {
+    // stdin closed or not readable: use what was typed so far
+  }
+  return Buffer.from(bytes).toString("utf8");
 }
 
 const parseModule = (s: string): Module => {

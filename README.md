@@ -6,13 +6,22 @@ CLI that checks the structure of agent docs, and checks claim fences with a prov
 
 ### Installation
 
-macOS or Linux, from a checkout:
+From npm, with Node 22 or later, on macOS or Linux:
+
+```bash
+npm install -g @stanfish06/agentdoc
+agentdoc --help
+```
+
+`npx @stanfish06/agentdoc check` runs it without installing. The npm package is one JavaScript file and does not include the Lean checker. Every structural rule and every `at` pointer is checked; a tree with a claim fence gets one `claim-unchecked` warning and its fences are left undecided. `"rules": { "claim-unchecked": "error" }` in `agentdoc.json` turns that into a failure.
+
+From a checkout, with the Lean checker, on macOS or Linux:
 
 ```bash
 scripts/install.sh
 ```
 
-This writes a wrapper at `~/.local/bin/agentdoc`. A link that already points outside this checkout is left in place.
+This builds both parts and writes a wrapper at `~/.local/bin/agentdoc`. A link that already points outside this checkout is left in place. To use the checker with the npm install, set `AGENTDOC_LEAN_EXE` to the `.lake/build/bin/agentdoc-check` file a checkout builds.
 
 ### Usage
 

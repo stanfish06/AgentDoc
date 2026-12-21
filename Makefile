@@ -4,7 +4,7 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help docs check
+.PHONY: help docs check pack
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -18,3 +18,6 @@ check: docs ## Docs, tests, types, lint, format
 	bun run typecheck
 	bun run lint
 	bun run fmt:check
+
+pack: ## Build the npm package, install it in a temp folder and run it under node
+	scripts/pack-smoke.sh
