@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIXTURE, copyTree, replaceIn, tempDir } from "./helpers.ts";
 
@@ -132,4 +133,23 @@ test("check --walk prints the routes even when check has errors", () => {
   expect(r.code).toBe(1);
   expect(r.out).toContain("1 errors, 0 warnings");
   expect(r.out).toContain("ok    backend/AGENTS.md");
+});
+
+test("the node bundle runs without bun, and warns once when no Lean checker is installed", () => {
+  const out = join(tempDir(), "cli.js");
+  const build = Bun.spawnSync(["bun", "build", CLI, "--target", "node", "--outfile", out]);
+  expect(build.exitCode).toBe(0);
+  const dir = copyTree(FIXTURE);
+  appendFileSync(
+    join(dir, "docs/design.md"),
+    "\n```claim\ndecision D2\n  infer store(postgres)\n```\n",
+  );
+  // away from the checkout there is no lake output beside the bundle
+  const env = { ...process.env };
+  delete env.AGENTDOC_LEAN_EXE;
+  const p = Bun.spawnSync(["node", out, "check", dir], { env, stdout: "pipe", stderr: "pipe" });
+  expect(p.stderr.toString()).toBe("");
+  expect(p.stdout.toString()).toContain("warn   claim-unchecked  claim fences are not checked");
+  expect(p.stdout.toString()).toEndWith("0 errors, 1 warnings\n");
+  expect(p.exitCode).toBe(0);
 });

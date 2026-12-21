@@ -4,14 +4,12 @@
   "workspaces": {
     "": {
       "name": "agentdoc",
-      "dependencies": {
-        "effect": "4.2.1",
-        "parse5": "8.1.1",
-      },
       "devDependencies": {
         "@types/bun": "^1.4.5",
+        "effect": "4.2.1",
         "oxfmt": "^0.82.0",
         "oxlint": "^1.97.0",
+        "parse5": "8.1.1",
         "typescript": "^7.0.2",
       },
     },

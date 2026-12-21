@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { type Config, loadConfig, CONFIG_FILE } from "./config.ts";
@@ -25,11 +26,19 @@ export function findRoot(start: string): string {
     if (existsSync(join(d, CONFIG_FILE))) return d;
     if (dirname(d) === d) break;
   }
-  const git = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], {
-    cwd: start,
-    stderr: "ignore",
+  const top = git(start, ["rev-parse", "--show-toplevel"]);
+  return top.ok ? top.out.trim() : start;
+}
+
+/** Run git in a folder. A large tree lists more than the 1 MiB default buffer holds. */
+function git(cwd: string, args: string[]): { ok: boolean; out: string } {
+  const p = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 1 << 28,
   });
-  return git.exitCode === 0 ? git.stdout.toString().trim() : start;
+  return { ok: p.status === 0, out: p.stdout ?? "" };
 }
 
 function walkFs(root: string, skip: Set<string>, rel = ""): string[] {
@@ -46,19 +55,10 @@ function walkFs(root: string, skip: Set<string>, rel = ""): string[] {
 export function openRepo(root: string, overrides: Partial<Config> = {}): Repo {
   const cfg = { ...loadConfig(root), ...overrides };
   const skip = new Set(cfg.skip);
-  const git = Bun.spawnSync(
-    ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    {
-      cwd: root,
-      stderr: "ignore",
-    },
-  );
-  const isGit = git.exitCode === 0;
+  const ls = git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+  const isGit = ls.ok;
   const listed = isGit
-    ? git.stdout
-        .toString()
-        .split("\0")
-        .filter((p) => p && existsSync(join(root, p)))
+    ? ls.out.split("\0").filter((p) => p && existsSync(join(root, p)))
     : walkFs(root, skip);
   // symlinked files (CLAUDE.md -> AGENTS.md) are pointers, checked by entry-pointer, not scanned twice
   const files = listed
@@ -118,8 +118,7 @@ export function openRepo(root: string, overrides: Partial<Config> = {}): Repo {
       let v = ignoredCache.get(rel);
       if (v === undefined) {
         v =
-          Bun.spawnSync(["git", "check-ignore", "-q", "--no-index", rel], { cwd: root })
-            .exitCode === 0 ||
+          git(root, ["check-ignore", "-q", "--no-index", rel]).ok ||
           (rel.endsWith("/") && ignorePatterns().some((p) => p.startsWith(rel)));
         ignoredCache.set(rel, v);
       }

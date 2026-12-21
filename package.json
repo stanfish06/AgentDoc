@@ -1,10 +1,36 @@
 {
-  "name": "agentdoc",
-  "version": "0.2.0",
-  "private": true,
+  "name": "@stanfish06/agentdoc",
+  "version": "0.3.0",
+  "description": "CLI that checks the structure of agent docs: AGENTS.md routing, decision records, HTML docs and the links between them",
+  "license": "MIT",
   "type": "module",
   "bin": {
-    "agentdoc": "src/cli.ts"
+    "agentdoc": "dist/cli.js"
+  },
+  "files": [
+    "dist/cli.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stanfish06/AgentDoc.git"
+  },
+  "homepage": "https://github.com/stanfish06/AgentDoc#readme",
+  "bugs": {
+    "url": "https://github.com/stanfish06/AgentDoc/issues"
+  },
+  "keywords": [
+    "agents",
+    "agents-md",
+    "docs",
+    "documentation",
+    "lint",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "test": "bun test",
@@ -12,16 +38,16 @@
     "lint": "oxlint src test",
     "fmt": "oxfmt 'src/**/*.ts' 'test/*.ts'",
     "fmt:check": "oxfmt --check 'src/**/*.ts' 'test/*.ts'",
-    "build": "bun build --compile src/cli.ts --outfile dist/agentdoc"
-  },
-  "dependencies": {
-    "effect": "4.2.1",
-    "parse5": "8.1.1"
+    "build": "bun build --compile src/cli.ts --outfile dist/agentdoc",
+    "build:npm": "bun build src/cli.ts --target node --outfile dist/cli.js",
+    "prepack": "bun run build:npm"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "effect": "4.2.1",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
+    "parse5": "8.1.1",
     "typescript": "^7.0.2"
   }
 }
