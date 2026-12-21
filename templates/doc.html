@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <style>
+      body {
+        font: 16px/1.5 system-ui, sans-serif;
+        max-width: 60rem;
+        margin: 2rem auto;
+        padding: 0 1.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>{{title}}</h1>
+    <p>{{fill}}: one sentence on what this document shows and which module or decision it belongs to.</p>
+
+    <!-- Other docs cite this element as {{name}}.html#overview. The id is the address;
+         data-ref declares it as a reference target and holds an optional title. -->
+    <section id="overview" data-ref="Overview">
+      <h2>Overview</h2>
+      <p>{{fill}}: content of any kind. Add an id and data-ref to each part another doc should cite.</p>
+    </section>
+  </body>
+</html>

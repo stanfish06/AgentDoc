@@ -2,6 +2,8 @@
 
 This document compares `{{specPath}}` ("the spec") with `docs/architecture.md` and `docs/design.md`. Each item names what the docs say, what the spec says and the proposed change. Nothing here is applied yet. Once the owner confirms an item, the change goes into the design and architecture docs and the item leaves this file. Delete the file when it is empty.
 
+<!-- agentdoc-ignore-file orphan: this file is temporary and no doc routes to it -->
+
 ## Spec in brief
 
 {{fill}}: the spec's scope and structure in a table or a few lines.

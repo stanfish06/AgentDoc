@@ -1,19 +1,25 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { checkClaims } from "./claim.ts";
-import { proseLines, slug } from "./md.ts";
+import { findRef } from "./html.ts";
+import { proseLines, type Span } from "./md.ts";
 import {
+  anchorState,
   decisionRecords,
   decisionRefs,
   decisionRows,
   findHeadings,
+  docCites,
+  htmlTick,
   isIgnoredPath,
+  isRoutedDoc,
   isSymlinkTo,
+  linkTarget,
   pathLike,
   resolvePath,
   sectionRefs,
 } from "./refs.ts";
-import { isMarkdown, type Repo } from "./repo.ts";
+import { isHtmlDoc, isMarkdown, type Repo } from "./repo.ts";
 
 export type Severity = "error" | "warn";
 export type Finding = {
@@ -44,45 +50,74 @@ export function check(repo: Repo): Finding[] {
   const design = repo.exists(cfg.designDoc) ? repo.doc(cfg.designDoc) : undefined;
   const records = design ? decisionRecords(design) : new Map();
 
+  // anchor, ref: a fragment names a heading slug, or a data-ref target of an HTML doc
+  const checkAnchor = (
+    file: string,
+    line: number,
+    target: string,
+    anchor: string,
+    miss: Severity,
+  ) => {
+    const state = anchorState(repo, target, anchor);
+    const what = isMarkdown(target) ? "heading" : "id";
+    if (state === "missing")
+      add(file, line, "anchor", `no ${what} for #${anchor} in ${target}`, miss);
+    else if (state === "undeclared" && target !== file)
+      add(file, line, "ref", `#${anchor} in ${target} is not declared with data-ref`, "warn");
+  };
+
+  // link: relative links and their #fragments resolve. A fragment into the same HTML file is
+  // often a placeholder in a mockup, so a miss there is reported with selfMiss.
+  const checkLink = (file: string, l: Span, selfMiss: Severity) => {
+    const t = linkTarget(file, l.text);
+    if (!t) return;
+    if (!t.own && !repo.exists(t.target))
+      add(file, l.line, "link", `link target not found: ${l.text}`);
+    else if (t.anchor) checkAnchor(file, l.line, t.target, t.anchor, t.own ? selfMiss : "error");
+  };
+
+  const checkTick = (file: string, t: Span, pathScope: boolean) => {
+    // make: `make <target>` names a Makefile target
+    const mk = t.text.match(MAKE);
+    if (mk) {
+      if (!makeTargets)
+        add(file, t.line, "make", `\`${t.text}\` cited but there is no Makefile at the root`);
+      else if (!makeTargets.has(mk[1] ?? ""))
+        add(file, t.line, "make", `Makefile has no target ${mk[1]}`);
+      return;
+    }
+    // a fragment on an HTML doc path, such as `docs/web-panel.html#sidebar`
+    const html = htmlTick(repo, file, t.text);
+    if (html?.anchor) checkAnchor(file, t.line, html.target, html.anchor, "error");
+    // path: backticked repo paths in AGENTS.md and docs exist, or are gitignored (generated output)
+    if (!pathScope) return;
+    const p = pathLike(repo, file, t.text);
+    if (p && !resolvePath(repo, file, p) && !isIgnoredPath(repo, file, p)) {
+      add(file, t.line, "path", `path not found: ${p}`);
+    }
+  };
+
   for (const file of md) {
     const doc = repo.doc(file);
     const pathScope = basename(file) === "AGENTS.md" || file.startsWith(cfg.docsDir + "/");
 
-    // link: relative markdown links and their #anchors resolve
-    for (const l of doc.links) {
-      if (/^[a-z][a-z0-9+.-]*:/i.test(l.text) || l.text.includes("{")) continue;
-      const [path = "", anchor] = l.text.split("#");
-      const target = path ? join(dirname(file), decodeURI(path)).replace(/^\.\//, "") : file;
-      if (path && !repo.exists(target)) {
-        add(file, l.line, "link", `link target not found: ${l.text}`);
-      } else if (anchor && target.endsWith(".md") && repo.exists(target)) {
-        if (!repo.doc(target).headings.some((h) => slug(h.text) === anchor)) {
-          add(file, l.line, "anchor", `no heading for #${anchor} in ${target}`);
-        }
-      }
-    }
+    for (const l of doc.links) checkLink(file, l, "error");
+    for (const t of doc.ticks) checkTick(file, t, pathScope);
 
-    for (const t of doc.ticks) {
-      // make: `make <target>` names a Makefile target
-      const mk = t.text.match(MAKE);
-      if (mk) {
-        if (!makeTargets)
-          add(file, t.line, "make", `\`${t.text}\` cited but there is no Makefile at the root`);
-        else if (!makeTargets.has(mk[1] ?? ""))
-          add(file, t.line, "make", `Makefile has no target ${mk[1]}`);
+    // section-ref: cited headings, or cited reference targets of an HTML doc, exist
+    for (const ref of sectionRefs(repo, file, doc)) {
+      if (!ref.strict || !ref.resolved) continue;
+      if (isHtmlDoc(repo, ref.resolved)) {
+        const target = repo.html(ref.resolved);
+        for (const item of ref.items) {
+          if (findRef(target, item)) continue;
+          if (target.ids.has(item)) checkAnchor(file, ref.line, ref.resolved, item, "error");
+          else
+            add(file, ref.line, "section-ref", `no reference target "${item}" in ${ref.resolved}`);
+        }
         continue;
       }
-      // path: backticked repo paths in AGENTS.md and docs exist, or are gitignored (generated output)
-      if (!pathScope) continue;
-      const p = pathLike(repo, file, t.text);
-      if (p && !resolvePath(repo, file, p) && !isIgnoredPath(repo, file, p)) {
-        add(file, t.line, "path", `path not found: ${p}`);
-      }
-    }
-
-    // section-ref: cited headings exist in the cited doc
-    for (const ref of sectionRefs(repo, file, doc)) {
-      if (!ref.strict || !ref.resolved?.endsWith(".md")) continue;
+      if (!isMarkdown(ref.resolved)) continue;
       const target = repo.doc(ref.resolved);
       for (const item of ref.items) {
         if (!findHeadings(target, item)) {
@@ -131,6 +166,66 @@ export function check(repo: Repo): Finding[] {
     }
   }
 
+  // HTML docs: content is free-form, so only what the file points at and what others cite is checked
+  const html = repo.files.filter((f) => isHtmlDoc(repo, f));
+  for (const file of html) {
+    const doc = repo.html(file);
+    for (const l of doc.links) {
+      // remote-asset: the page needs the network to render
+      if (l.asset && /^(https?:)?\/\//i.test(l.text))
+        add(
+          file,
+          l.line,
+          "remote-asset",
+          `${l.asset} loads from ${l.text}; the page will not render offline`,
+          "warn",
+        );
+      // root-absolute paths depend on where the file is served from
+      if (!doc.hasBase && !l.text.startsWith("/")) checkLink(file, l, "warn");
+    }
+    for (const t of doc.ticks) checkTick(file, t, true);
+    for (const s of doc.prose)
+      if (TODO.test(s.text)) add(file, s.line, "todo", "unfilled TODO(fill) marker");
+    // ref: a target is cited by its id
+    for (const line of doc.unnamed) add(file, line, "ref", "data-ref element has no id");
+    // duplicate-id: a cited id must name one element
+    const seen = new Set<string>();
+    for (const r of doc.refs) {
+      const n = doc.ids.get(r.id) ?? 0;
+      if (n > 1 && !seen.has(r.id))
+        add(
+          file,
+          r.line,
+          "duplicate-id",
+          `id "${r.id}" is a reference target and appears ${n} times`,
+        );
+      seen.add(r.id);
+    }
+  }
+
+  // orphan: every doc under the docs folder is reachable from a markdown file outside it, or
+  // from the docs folder's own AGENTS.md, directly or through other docs
+  const routed = repo.files.filter((f) => isRoutedDoc(repo, f) && f !== `${cfg.docsDir}/AGENTS.md`);
+  if (routed.length) {
+    const cites = docCites(repo);
+    // a language mirror such as name.zh.md or name.pt-BR.md is reached when name.md is
+    const LANG = /\.[a-z]{2,3}(-[A-Za-z]{2,4})?\.md$/;
+    const mirrors = Map.groupBy(
+      routed.filter((f) => LANG.test(f) && repo.exists(f.replace(LANG, ".md"))),
+      (f) => f.replace(LANG, ".md"),
+    );
+    const reached = new Set(cites.filter((x) => !routed.includes(x.from)).map((x) => x.target));
+    for (const file of reached) {
+      for (const x of cites) if (x.from === file) reached.add(x.target);
+      for (const m of mirrors.get(file) ?? []) reached.add(m);
+    }
+    // an unrouted primary file is reported once, not again for each mirror
+    const mirrored = new Set([...mirrors.values()].flat());
+    for (const file of routed)
+      if (!reached.has(file) && !mirrored.has(file))
+        add(file, 1, "orphan", "no doc outside the docs folder routes to this file");
+  }
+
   // module-entry: every module has an AGENTS.md
   for (const m of repo.modules) {
     if (!repo.exists(`${m}/AGENTS.md`)) add(m, 0, "module-entry", `module ${m}/ has no AGENTS.md`);
@@ -139,11 +234,18 @@ export function check(repo: Repo): Finding[] {
 
   if (design) {
     // decision-ref: every cited D ID has a record
-    const cited = repo.files.filter((f) => isMarkdown(f) || /^(Makefile|lefthook\.ya?ml)$/.test(f));
+    const cited = repo.files.filter(
+      (f) => isMarkdown(f) || isHtmlDoc(repo, f) || /^(Makefile|lefthook\.ya?ml)$/.test(f),
+    );
     for (const file of cited) {
-      const refs = isMarkdown(file)
-        ? decisionRefs(repo.doc(file).lines, repo.doc(file).fenced)
-        : decisionRefs(readFileSync(join(repo.root, file), "utf8").split("\n"));
+      let refs;
+      if (isMarkdown(file)) refs = decisionRefs(repo.doc(file).lines, repo.doc(file).fenced);
+      else if (isHtmlDoc(repo, file))
+        // visible text only: style, script and attribute values hold D-shaped tokens such as #D12
+        refs = repo
+          .html(file)
+          .prose.flatMap((s) => decisionRefs([s.text]).map((r) => ({ id: r.id, line: s.line })));
+      else refs = decisionRefs(readFileSync(join(repo.root, file), "utf8").split("\n"));
       const seen = new Set<string>();
       for (const r of refs) {
         const key = `${r.line}:${r.id}`;
@@ -167,7 +269,53 @@ export function check(repo: Repo): Finding[] {
 
   checkLangPairs(repo, add);
   out.push(...checkClaims(repo));
-  return out.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  return silence(repo, out).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
+
+const IGNORE = /agentdoc-ignore(-file)?\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)/g;
+
+/**
+ * Apply the `rules` overrides from agentdoc.json, then the ignore comments in each file.
+ * `agentdoc-ignore <rule>, <rule>` silences those rules on its own line and the next line;
+ * `agentdoc-ignore-file <rule>` silences them for the whole file. The comment syntax around
+ * the directive is the file's own, so it works in markdown, HTML and a Makefile.
+ */
+function silence(repo: Repo, findings: Finding[]): Finding[] {
+  const directives = new Map<string, { file: Set<string>; lines: Map<number, Set<string>> }>();
+  const read = (file: string) => {
+    let d = directives.get(file);
+    if (d) return d;
+    directives.set(file, (d = { file: new Set(), lines: new Map() }));
+    let lines: Span[] = [];
+    try {
+      // in markdown a directive inside a fence or a code span is an example, not a directive
+      lines = isMarkdown(file)
+        ? proseLines(repo.doc(file))
+        : readFileSync(join(repo.root, file), "utf8")
+            .split("\n")
+            .map((text, i) => ({ text, line: i + 1 }));
+    } catch {
+      // a finding on a folder or a missing file has no comments to read
+    }
+    for (const { text, line } of lines) {
+      for (const m of text.matchAll(IGNORE)) {
+        const rules = (m[2] ?? "").split(/\s*,\s*/);
+        for (const n of m[1] ? [0] : [line, line + 1]) {
+          const set = n ? (d.lines.get(n) ?? new Set()) : d.file;
+          rules.forEach((r) => set.add(r));
+          if (n) d.lines.set(n, set);
+        }
+      }
+    }
+    return d;
+  };
+  return findings.flatMap((f) => {
+    const level = repo.cfg.rules[f.rule];
+    if (level === "off") return [];
+    const d = read(f.file);
+    if (d.file.has(f.rule) || d.lines.get(f.line)?.has(f.rule)) return [];
+    return [level ? { ...f, severity: level } : f];
+  });
 }
 
 type Add = (file: string, line: number, rule: string, message: string, severity?: Severity) => void;

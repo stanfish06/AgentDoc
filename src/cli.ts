@@ -1,11 +1,14 @@
 #!/usr/bin/env bun
-import { basename, resolve } from "node:path";
+import { basename, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import skill from "../skill/SKILL.md" with { type: "text" };
 import pkg from "../package.json";
 import { check, type Finding } from "./check.ts";
 import { type Module } from "./config.ts";
-import { findRoot, openRepo } from "./repo.ts";
+import { findRef, refSource } from "./html.ts";
+import { sectionText, slug } from "./md.ts";
+import { decode, splitFragment } from "./refs.ts";
+import { isHtmlDoc, isMarkdown, findRoot, openRepo } from "./repo.ts";
 import {
   type Result,
   addDecision,
@@ -17,18 +20,19 @@ import {
   intake,
 } from "./scaffold.ts";
 import { docMap, formatMap } from "./map.ts";
-import { walk } from "./walk.ts";
+import { type Route, walk } from "./walk.ts";
 
 const HELP = `agentdoc ${pkg.version}: check and scaffold agent docs
 
 Usage:
   agentdoc init [--dir D] [--name N] [--summary S] [--module path=stack ...] [--lang en,zh] [--yes]
-  agentdoc check [DIR] [--walk] [--lang en,zh]
-  agentdoc walk [DIR]                             count route tokens
+  agentdoc check [DIR] [--walk] [--json] [--lang en,zh]
+  agentdoc walk [DIR] [--json]                    count route tokens
   agentdoc map [DIR] [--json]                     doc-to-code pointers and file coverage
   agentdoc add module <path> [--stack S]
   agentdoc add decision "<title>" [--instead-of "<alternative>"]
-  agentdoc add doc <module>-<topic>
+  agentdoc add doc <module>-<topic> [--html]
+  agentdoc read <doc>[#<ref>] [--dir D]               print a doc, a markdown section or an HTML reference target
   agentdoc intake <spec-file>                     record conflicts from a spec
   agentdoc index                                  rebuild the decision table
   agentdoc skill                                  print the project skill
@@ -47,6 +51,7 @@ const { values: v, positionals: pos } = parseArgs({
     stack: { type: "string" },
     "instead-of": { type: "string" },
     walk: { type: "boolean" },
+    html: { type: "boolean" },
     json: { type: "boolean" },
     yes: { type: "boolean", short: "y" },
     help: { type: "boolean", short: "h" },
@@ -75,14 +80,44 @@ function printFindings(fs: Finding[]): number {
 function printWalk(dir: string): number {
   const repo = openRepo(findRoot(dir));
   const routes = walk(repo);
+  if (v.json) console.log(JSON.stringify({ budget: repo.cfg.walkMaxTokens, routes }, null, 2));
+  else printRoutes(routes, repo.cfg.walkMaxTokens);
+  return routes.filter((r) => r.over).length;
+}
+
+function printRoutes(routes: Route[], budget: number) {
   for (const r of routes) {
-    console.log(
-      `${r.over ? "OVER" : "ok  "}  ${r.entry}  ${r.total} tokens (budget ${repo.cfg.walkMaxTokens})`,
-    );
+    console.log(`${r.over ? "OVER" : "ok  "}  ${r.entry}  ${r.total} tokens (budget ${budget})`);
     for (const p of [...r.parts].sort((a, b) => b.tokens - a.tokens))
       console.log(`        ${String(p.tokens).padStart(6)}  ${p.label}`);
   }
-  return routes.filter((r) => r.over).length;
+}
+
+/**
+ * The text an agent loads for a citation: a whole doc, the markdown section a heading slug
+ * names, or the source of the HTML reference target an id names.
+ */
+function readPart(cwd: string, spec: string): string {
+  const [path, ref] = splitFragment(spec);
+  const repo = openRepo(findRoot(cwd));
+  const fromCwd = relative(repo.root, resolve(cwd, path));
+  const file = repo.exists(fromCwd) ? fromCwd : path;
+  if (!repo.exists(file)) throw new Error(`not found: ${path}`);
+  if (isMarkdown(file)) {
+    const doc = repo.doc(file);
+    if (!ref) return doc.lines.join("\n");
+    const h = doc.headings.find((x) => slug(x.text) === decode(ref));
+    if (h) return sectionText(doc, h);
+    const known = doc.headings.map((x) => "#" + slug(x.text)).join(" ");
+    throw new Error(`no heading for #${ref} in ${file}; headings: ${known}`);
+  }
+  if (!isHtmlDoc(repo, file)) throw new Error(`${file} is not a markdown file or an HTML doc`);
+  const doc = repo.html(file);
+  if (!ref) return doc.source;
+  const r = findRef(doc, decode(ref));
+  if (r) return refSource(doc, r);
+  const known = doc.refs.map((x) => "#" + x.id).join(" ") || "none";
+  throw new Error(`no reference target #${ref} in ${file}; targets: ${known}`);
 }
 
 function ask(question: string, fallback: string): string {
@@ -118,11 +153,21 @@ function main(): number {
     }
     case "check": {
       const dir = resolve(rest[0] ?? v.dir ?? cwd);
-      const errors = printFindings(
-        check(openRepo(findRoot(dir), v.lang ? { langs: v.lang.split(",") } : {})),
-      );
-      const over = v.walk ? printWalk(dir) : 0;
-      return errors || over ? 1 : 0;
+      const repo = openRepo(findRoot(dir), v.lang ? { langs: v.lang.split(",") } : {});
+      const findings = check(repo);
+      if (!v.json) {
+        // print both reports before combining their exit status
+        const failed = printFindings(findings);
+        const over = v.walk ? printWalk(dir) : 0;
+        return failed || over ? 1 : 0;
+      }
+      // one JSON document: findings with their counts, plus the routes when --walk is given
+      const errors = findings.filter((f) => f.severity === "error").length;
+      const routes = v.walk ? walk(repo) : undefined;
+      const walked = routes ? { budget: repo.cfg.walkMaxTokens, routes } : {};
+      const report = { errors, warnings: findings.length - errors, findings, ...walked };
+      console.log(JSON.stringify(report, null, 2));
+      return errors || routes?.some((r) => r.over) ? 1 : 0;
     }
     case "walk":
       return printWalk(resolve(rest[0] ?? v.dir ?? cwd)) ? 1 : 0;
@@ -142,10 +187,14 @@ function main(): number {
         const r = addDecision(root, arg, v["instead-of"]);
         console.log(`added   D${r.id}`);
         report(r);
-      } else if (what === "doc") report(addDoc(root, arg));
+      } else if (what === "doc") report(addDoc(root, arg, v.html));
       else throw new Error(`unknown: add ${what}`);
       return 0;
     }
+    case "read":
+      if (!rest[0]) throw new Error("usage: agentdoc read <doc>[#<ref>]");
+      process.stdout.write(readPart(resolve(v.dir ?? cwd), rest[0]).replace(/\n*$/, "\n"));
+      return 0;
     case "intake":
       if (!rest[0]) throw new Error("usage: agentdoc intake <spec-file>");
       report(intake(findRoot(resolve(v.dir ?? cwd)), rest[0]));

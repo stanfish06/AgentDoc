@@ -24,6 +24,8 @@ const ConfigFile = Schema.Struct({
   skip: Schema.optional(Schema.Array(Schema.String)),
   /** files that must point at their sibling AGENTS.md */
   pointers: Schema.optional(Schema.Array(Schema.String)),
+  /** per-rule override: "off" drops the rule's findings, "warn" and "error" set their severity */
+  rules: Schema.optional(Schema.Record(Schema.String, Schema.Literals(["off", "warn", "error"]))),
 });
 
 export type ConfigFile = typeof ConfigFile.Type;
@@ -41,6 +43,7 @@ export type Config = {
   modules: Module[] | undefined;
   skip: string[];
   pointers: string[];
+  rules: Record<string, "off" | "warn" | "error">;
 };
 
 export const DEFAULTS = {
@@ -77,6 +80,7 @@ export function loadConfig(root: string): Config {
     modules: raw.modules?.map((m) => ({ ...m })),
     skip: [...(raw.skip ?? DEFAULTS.skip)],
     pointers: [...(raw.pointers ?? DEFAULTS.pointers)],
+    rules: { ...raw.rules },
   };
 }
 
