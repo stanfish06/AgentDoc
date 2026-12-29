@@ -135,6 +135,19 @@ test("check --walk prints the routes even when check has errors", () => {
   expect(r.out).toContain("ok    backend/AGENTS.md");
 });
 
+test("bare tlc prints AgentDoc usage without launching the model checker", () => {
+  const bare = cli(["tlc"]);
+  expect(bare.code).toBe(1);
+  expect(bare.out).toStartWith("Usage: agentdoc tlc ");
+  expect(bare.out).toContain("agentdoc tlc -config");
+  expect(bare.out + bare.err).not.toMatch(/TLC2 Version|java tlc2\.TLC|Missing input/);
+  for (const flag of ["--help", "-h"]) {
+    const help = cli(["tlc", flag]);
+    expect(help.code).toBe(0);
+    expect(help.out).toBe(bare.out);
+  }
+});
+
 test("every invocation without Java warns once on stderr and keeps the command's status", () => {
   const dir = tempDir();
   for (const [args, status] of [
@@ -142,7 +155,9 @@ test("every invocation without Java warns once on stderr and keeps the command's
     [["--help"], 0],
     [["--version"], 0],
     [["check", FIXTURE, "--json"], 0],
-    [["tlc", "-help"], 2],
+    [["tlc"], 1],
+    [["tlc", "--help"], 0],
+    [["tlc", "Job.tla"], 2],
   ] as const) {
     const p = Bun.spawnSync([process.execPath, CLI, ...args], {
       env: { ...process.env, PATH: dir },

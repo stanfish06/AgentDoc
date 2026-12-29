@@ -24,12 +24,13 @@ import {
 import { docMap, formatMap } from "./map.ts";
 import { type Route, walk } from "./walk.ts";
 
+const TLC_USAGE = "agentdoc tlc [TLC options] <model.tla>";
 const HELP = `agentdoc ${pkg.version}: check and scaffold agent docs
 
 Usage:
   agentdoc init [--dir D] [--name N] [--summary S] [--module path=stack ...] [--lang en,zh] [--yes]
   agentdoc check [DIR] [--walk] [--json] [--lang en,zh]
-  agentdoc tlc [TLC options] <model.tla>          run the bundled TLA+ checker (Java 11+)
+  ${TLC_USAGE}          run the bundled TLA+ checker (Java 11+)
   agentdoc walk [DIR] [--json]                    count route tokens
   agentdoc map [DIR] [--json]                     doc-to-code pointers and file coverage
   agentdoc add module <path> [--stack S]
@@ -161,6 +162,13 @@ const parseModule = (s: string): Module => {
 
 function main(): number {
   if (isTlc) {
+    if (args.length === 1 || args[1] === "--help" || args[1] === "-h") {
+      console.log(`Usage: ${TLC_USAGE}
+Example: agentdoc tlc -config Job.cfg Job.tla
+
+Run agentdoc tlc -help for all TLC options.`);
+      return args.length === 1 ? 1 : 0;
+    }
     if (!hasJava) return 2;
     // Bun's standalone executable has a virtual module directory.
     const base = import.meta.dirname.startsWith("/$bunfs/")
