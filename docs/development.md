@@ -21,7 +21,7 @@ make pack
 
 `make docs` runs `lake build`, then `bun src/cli.ts check --walk`. `make check` runs docs, then `bun test`, `bun run typecheck`, `bun run lint`, and `bun run fmt:check`.
 
-`make pack` runs `scripts/pack-smoke.sh`: it builds the npm tarball, installs it into a temp folder and runs the installed CLI under node, without the Lean checker.
+`make pack` runs `scripts/pack-smoke.sh` with Node 22+, npm and Java 11+. It installs both package layouts offline, verifies Lean with only Node on `PATH`, then runs TLC with passing and failing configurations in a temporary copy of the job model.
 
 `bun run fmt` rewrites TypeScript. `UPDATE_GOLDEN=1 bun test` rewrites `test/golden/` after a template or skill change; review that diff.
 
@@ -31,9 +31,13 @@ make pack
 
 ## npm package
 
-The package is `@stanfish06/agentdoc`. `bun run build:npm` bundles `src/cli.ts` and its dependencies into `dist/cli.js` for node, so the published package has no runtime dependencies. `src/` uses `node:` modules only; a `Bun.` call would break the bundle under node. The Lean executable is not in the package.
+Run `npm pack` to build one local tarball for your machine. The prepack step bundles the Node CLI, checks the SHA-256 digest of the vendored TLA+ JAR and uses Lake to build the Lean checker. `scripts/package.ts` includes the checker sources, licenses and relinking instructions alongside the executable.
 
-To release, set the same version in `package.json` and `lakefile.toml`, merge, then push a tag such as `v0.3.0`. `.github/workflows/release.yml` checks that the tag matches `package.json`, runs `make check` and `make pack`, and runs `npm publish` through npm trusted publishing, so no token is stored. `.github/workflows/ci.yml` runs `make check` on Linux and `make pack` on Linux, macOS arm64 and macOS x64 with Node 22 and 24.
+Registry releases split that tarball into the CLI with TLC and a native package for each supported platform. The CLI pins the four optional packages to its exact version. npm selects one by operating system and CPU. The `make pack` smoke test can save the tested pair by setting `ARTIFACT_DIR`.
+
+Before the first registry release, configure npm trusted publishing for `@stanfish06/agentdoc` and its four native packages with suffixes `-darwin-arm64`, `-darwin-x64`, `-linux-arm64` and `-linux-x64`. Each must trust this repository and `release.yml`. Set the same new version in `package.json` and `lakefile.toml`, merge, then push the matching version tag.
+
+`.github/workflows/ci.yml` tests the packages on all four platforms with Node 22 and 24. On a version tag, `.github/workflows/release.yml` builds and tests each pair, then publishes the native tarballs before the CLI. Publishing from the checkout root is disabled because that tarball contains only the build machine's checker.
 
 ## Templates
 

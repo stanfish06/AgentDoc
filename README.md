@@ -2,32 +2,48 @@
 
 [![npm](https://img.shields.io/npm/v/%40stanfish06%2Fagentdoc)](https://www.npmjs.com/package/@stanfish06/agentdoc)
 
-CLI that checks the structure of agent docs, and checks claim fences with a proved Horn solver. Prose stays unjudged, and a repository with no claim fence never starts the solver.
+AgentDoc checks links, code references and the structure of project docs. It uses a Lean 4 Horn solver to check explicit `claim` fences and includes TLC for exploring the reachable states of TLA+ models.
 
 ---
 
 ### Installation
 
-From npm, with Node 22 or later, on macOS or Linux:
+**From this checkout**, run the installer on macOS or Linux with [the build tools](docs/development.md#toolchain) installed.
+
+```bash
+scripts/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+agentdoc check
+```
+
+**From npm**, use Node 22 or later. The published 0.3.1 package checks structure and code references only. Use the checkout above for both checkers until the next release.
 
 ```bash
 npm install -g @stanfish06/agentdoc
 agentdoc --help
 ```
 
-`npx @stanfish06/agentdoc check` runs it without installing. The npm package is one JavaScript file and does not include the Lean checker. Every structural rule and every `at` pointer is checked; a tree with a claim fence gets one `claim-unchecked` warning and its fences are left undecided. `"rules": { "claim-unchecked": "error" }` in `agentdoc.json` turns that into a failure.
+The next npm release selects the Lean checker for macOS or Linux on arm64 or x64.
 
-From a checkout, with the Lean checker, on macOS or Linux:
+| Command | What runs | Runtime requirements |
+| --- | --- | --- |
+| `agentdoc check` | Doc structure, code references and Lean claims | Node 22+. Lean is bundled. |
+| `agentdoc tlc` | TLA+ models using the bundled TLC JAR | Node 22+ and Java 11+ on `PATH` |
 
-```bash
-scripts/install.sh
-```
+If Java is missing or too old, every invocation warns once on stderr. Documentation and Lean checks still run, and JSON on stdout stays valid. Only `agentdoc tlc` requires Java.
 
-This builds both parts and writes a wrapper at `~/.local/bin/agentdoc`. A link that already points outside this checkout is left in place. To use the checker with the npm install, set `AGENTDOC_LEAN_EXE` to the `.lake/build/bin/agentdoc-check` file a checkout builds.
+If npm skips optional dependencies, claim fences can go unchecked. Set `"rules": { "claim-unchecked": "error" }` in `agentdoc.json` to fail CI in that case. To select a specific checker, set `AGENTDOC_LEAN_EXE` to its absolute path.
 
 ### Usage
 
-The outputs below are from this repository. `agentdoc --help` lists every command.
+**Explore a TLA+ model.** Run TLC from the directory containing the model and its configuration. This [example job](test/fixtures/tlc/Job.tla) moves from queued to running to done.
+
+```bash
+cd test/fixtures/tlc
+agentdoc tlc -workers 1 -config Job.cfg Job.tla
+```
+
+TLC finds three distinct states. Replace `Job.cfg` with `Fail.cfg` to see the counterexample that violates `NeverDone`. AgentDoc forwards the arguments and returns TLC’s exit code. Run TLC separately from `agentdoc check`.
 
 **Scaffold a tree.** `init` writes the entry files, the docs, the project skill and a `Makefile`.
 
@@ -65,16 +81,22 @@ docs/design.md:48  error  claim-at  text not found in src/claim.ts: "function ru
 ```console
 $ agentdoc check --walk
 0 errors, 0 warnings
-ok    AgentDoc/AGENTS.md  784 tokens (budget 8000)
+ok    AgentDoc/AGENTS.md  914 tokens (budget 8000)
+           288  docs/architecture.md § Coherence
            273  docs/design.md records D2
            213  AGENTS.md
-           158  docs/architecture.md § Coherence
            140  AgentDoc/AGENTS.md
-ok    src/AGENTS.md  1015 tokens (budget 8000)
-           424  docs/design.md records D1 D3
+ok    docs/AGENTS.md  887 tokens (budget 8000)
+           433  docs/AGENTS.md
+           241  docs/architecture.md § Claims
            213  AGENTS.md
-           195  src/AGENTS.md
-           104  docs/architecture.md § Structural checks
+ok    src/AGENTS.md  3054 tokens (budget 8000)
+           827  docs/src-check-pipeline.html § pipeline
+           826  docs/design.md records D1 D3 D4
+           542  docs/src-check-pipeline.html § html-rules
+           288  src/AGENTS.md
+           279  docs/architecture.md § Structural checks
+           213  AGENTS.md
             79  docs/architecture.md § Formal surface
 ```
 
@@ -84,9 +106,9 @@ ok    src/AGENTS.md  1015 tokens (budget 8000)
 $ agentdoc map
 Docs to code
 
-  D1  docs/design.md:11
+  D1  docs/design.md:12
     at    src/check.ts
-  D2  docs/design.md:29
+  D2  docs/design.md:30
     at    AgentDoc/Kernel.lean
     at    src/claim.ts
   ...
@@ -97,16 +119,16 @@ Docs to code
 
 Code coverage
 
-  src/  TypeScript, bun  7 pinned  4 routed  0 none  of 11
-    pinned  check.ts     D1, docs/architecture.md § Layout, src/AGENTS.md, ...
-    routed  config.ts    src/ (1 up) from AGENTS.md, docs/testing.md § Layers, ...
+  src/  TypeScript, bun  9 pinned  3 routed  0 none  of 12
+    pinned  check.ts     D1, D4, docs/architecture.md § Layout, ...
+    routed  config.ts    src/ (1 up) from AGENTS.md, docs/architecture.md § Layout, ...
     ...
 
   AgentDoc/  Lean 4  4 pinned  0 routed  0 none  of 4
     pinned  Kernel.lean       D2, AgentDoc/AGENTS.md
     ...
 
-warn  map-coverage  src/: 7 of 11 files pinned (64%, below 80%)
+warn  map-coverage  src/: 9 of 12 files pinned (75%, below 80%)
 1 warnings
 ```
 
@@ -120,15 +142,15 @@ $ agentdoc map --json
     {
       "owner": "D2",
       "file": "docs/design.md",
-      "line": 29,
+      "line": 30,
       "targets": [
-        { "path": "AgentDoc/Kernel.lean", "dir": false, "kind": "at", "line": 46 },
+        { "path": "AgentDoc/Kernel.lean", "dir": false, "kind": "at", "line": 47 },
         ...
   "modules": [
     {
       "path": "src",
       "stack": "TypeScript, bun",
-      "counts": { "pinned": 7, "routed": 4, "none": 0 },
+      "counts": { "pinned": 9, "routed": 3, "none": 0 },
       "files": [
         { "path": "src/config.ts", "level": "routed", "depth": 1, "dir": "src",
           "via": ["AGENTS.md", "docs/architecture.md § Layout", "docs/testing.md § Layers"] },
