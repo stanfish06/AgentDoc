@@ -27,12 +27,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: make check
 
-  # the npm package ships no native code; install the tarball and run it on each platform
+  # Build and run the host tarball and matching npm packages on each platform.
   pack:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, macos-15-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
         node: [22, 24]
     runs-on: ${{ matrix.os }}
     steps:
@@ -43,5 +43,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
+      - name: Install elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: bun install --frozen-lockfile
       - run: make pack

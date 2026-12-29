@@ -1,0 +1,20 @@
+AgentDoc includes the checker source under MIT and links Lean 4 (Apache 2.0)
+and GNU MP (LGPL v3). See LICENSE, LEAN-LICENSE, LEAN-LICENSES and GPL-3.0.txt.
+The files below are relative to the native package root.
+
+To rebuild, install elan and run "lake build agentdoc-check" here. The pinned
+lean-toolchain selects the same Lean release, including its runtime and linker.
+For a different GMP, build a compatible static libgmp.a from the source below.
+In .lake/build/bin/agentdoc-check.rsp replace "-lgmp" with the quoted absolute
+path to your archive, then relink from the package root:
+
+  "$(lean --print-prefix)/bin/clang" -o agentdoc-check-custom @.lake/build/bin/agentdoc-check.rsp
+
+Set AGENTDOC_LEAN_EXE to the absolute path of agentdoc-check-custom to use it.
+Modification and reverse engineering for debugging changes to GMP are permitted.
+
+Sources and build instructions
+  https://github.com/leanprover/lean4/tree/v4.37.1
+  https://github.com/leanprover/lean4/blob/v4.37.1/flake.nix
+  https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+  https://gmplib.org/manual/Installing-GMP

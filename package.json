@@ -9,6 +9,7 @@
   },
   "files": [
     "dist/cli.js",
+    "dist/native",
     "vendor/tla"
   ],
   "engines": {
@@ -36,12 +37,13 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint src test",
-    "fmt": "oxfmt 'src/**/*.ts' 'test/*.ts'",
-    "fmt:check": "oxfmt --check 'src/**/*.ts' 'test/*.ts'",
+    "lint": "oxlint src test scripts",
+    "fmt": "oxfmt 'src/**/*.ts' 'test/*.ts' 'scripts/*.ts'",
+    "fmt:check": "oxfmt --check 'src/**/*.ts' 'test/*.ts' 'scripts/*.ts'",
     "build": "bun build --compile src/cli.ts --outfile dist/agentdoc",
     "build:npm": "bun build src/cli.ts --target node --outfile dist/cli.js",
-    "prepack": "bun run build:npm"
+    "prepack": "bun run build:npm && bun scripts/package.ts",
+    "prepublishOnly": "echo 'Publish the tested registry tarballs through release.yml' >&2 && exit 1"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

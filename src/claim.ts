@@ -2,6 +2,7 @@
 // executable for findings. It does not decide whether a claim follows.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { Finding } from "./check.ts";
 import { decisionRecords, resolvePath } from "./refs.ts";
@@ -370,20 +371,26 @@ function mergeTheories(parts: Parsed[]): Parsed {
   return { theory, anchors, findings };
 }
 
-/**
- * AGENTDOC_LEAN_EXE when set, otherwise the lake output next to this package. `configured`
- * tells a path the user named and that is gone from a checker that was never installed: the
- * npm package ships without the Lean executable.
- */
+/** An explicit override takes precedence even when its target is missing. */
 export function leanExe(): { exe: string } | { missing: string; configured: boolean } {
   const env = process.env.AGENTDOC_LEAN_EXE;
   if (env !== undefined) {
     if (env && existsSync(env)) return { exe: env };
     return { missing: env || "(empty AGENTDOC_LEAN_EXE)", configured: true };
   }
-  const bundled = join(import.meta.dirname, "../.lake/build/bin/agentdoc-check");
-  if (existsSync(bundled)) return { exe: bundled };
-  return { missing: bundled, configured: false };
+  const lake = join(import.meta.dirname, "../.lake/build/bin/agentdoc-check");
+  if (existsSync(lake)) return { exe: lake };
+  const platform = `${process.platform}-${process.arch}`;
+  // Local tarballs include the host executable. Registry installs select a native package.
+  const local = join(import.meta.dirname, "native", platform, "agentdoc-check");
+  if (existsSync(local)) return { exe: local };
+  const checker = `@stanfish06/agentdoc-${platform}/agentdoc-check`;
+  try {
+    return { exe: createRequire(import.meta.url).resolve(checker) };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "MODULE_NOT_FOUND") throw err;
+    return { missing: checker, configured: false };
+  }
 }
 
 function runLean(exe: string, theory: Theory, file: string, line: number): Finding[] {
@@ -505,7 +512,7 @@ export function checkClaims(repo: Repo): Finding[] {
               first.file,
               first.line,
               "claim-unchecked",
-              "claim fences are not checked: the Lean checker is not installed; build it from the agentdoc repo and set AGENTDOC_LEAN_EXE",
+              "claim fences are not checked: install with optional dependencies or set AGENTDOC_LEAN_EXE",
             ),
             severity: "warn",
           },

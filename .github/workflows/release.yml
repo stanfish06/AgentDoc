@@ -9,11 +9,13 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -33,4 +35,37 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: make check
       - run: make pack
-      - run: npm publish
+        env:
+          ARTIFACT_DIR: artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.os }}
+          path: artifacts/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: artifacts
+      - name: Publish the four native packages before the CLI
+        run: |
+          for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+            test -f artifacts/*/"$platform.tgz"
+          done
+          for package in artifacts/*/{linux,darwin}-*.tgz; do
+            npm publish "$package" --access public
+          done
+          npm publish artifacts/packages-ubuntu-latest/cli.tgz --access public

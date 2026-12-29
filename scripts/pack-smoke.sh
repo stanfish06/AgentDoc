@@ -1,41 +1,65 @@
 #!/usr/bin/env bash
-# Build the npm tarball, install it into a throwaway prefix and run the installed CLI under node.
-# The package ships no Lean checker, so a claim fence must give one warning and exit 0.
+# Exercise both the standalone host tarball and the two packages used by npm releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-repo="$PWD"
-
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 unset AGENTDOC_LEAN_EXE
+platform=$(node -p 'process.platform + "-" + process.arch')
+version=$(node -p 'require("./package.json").version')
+mkdir "$work/node-only"
+ln -s "$(command -v node)" "$work/node-only/node"
 
-# prepack builds dist/cli.js and prints to stdout; the tarball name is the last line
-tarball=$(npm pack --silent --pack-destination "$work" | tail -1)
-(cd "$work" && npm install --silent --no-audit --no-fund --prefix "$work/prefix" "$work/$tarball")
-agentdoc="$work/prefix/node_modules/.bin/agentdoc"
+# prepack also stages the two registry packages. Use only local tarballs for installation.
+host=$(npm pack --silent --pack-destination "$work" | tail -1)
+mkdir "$work/registry"
+native=$(cd "dist/native/$platform" && npm pack --silent --pack-destination "$work/registry")
+cli=$(cd dist/registry && npm pack --silent --pack-destination "$work/registry")
+echo "packed  $platform on Node $(node --version)"
+du -h "$work/$host" "$work/registry/"*.tgz
 
-echo "packed  $tarball ($(du -k "$work/$tarball" | cut -f1) KiB)"
-echo "node    $(node --version)"
-[ "$("$agentdoc" --version)" = "$(node -p "require('$repo/package.json').version")" ]
-
-# a scaffolded tree and the fixture both check clean with the installed binary
-"$agentdoc" init --dir "$work/new" --name demo --summary "Demo app" --module web=React --lang en --yes >/dev/null
 cp -R test/fixtures/mini "$work/mini"
-(cd "$work/mini" && "$agentdoc" check)
-(cd "$work/mini" && "$agentdoc" read docs/web-booking.html#room-list >/dev/null)
-
-# a claim fence without the Lean checker: one claim-unchecked warning, exit 0
-printf '\n```claim\ndecision D2\n  infer store(postgres)\n```\n' >> "$work/mini/docs/design.md"
-out=$(cd "$work/mini" && "$agentdoc" check)
-echo "$out"
-echo "$out" | grep -q "warn   claim-unchecked"
-echo "$out" | grep -q "^0 errors, 1 warnings$"
-echo "ok      installed package runs under node"
-
-# Run TLC in the fixture directory so it resolves relative paths outside the package.
 cp -R test/fixtures/tlc "$work/tlc"
-(
-  cd "$work/tlc"
+cp -R "$work/mini" "$work/valid"
+cp -R "$work/mini" "$work/broken"
+cat >> "$work/valid/docs/design.md" <<'MD'
+
+```claim
+decision D2
+  infer store(postgres)
+```
+MD
+cat >> "$work/broken/docs/design.md" <<'MD'
+
+```claim
+decision D2
+  infer store(postgres)
+  forbid store(postgres)
+```
+MD
+
+check_install() (
+  cd "$work"
+  prefix="$work/$1"
+  shift
+  npm install --offline --ignore-scripts --no-audit --no-fund --prefix "$prefix" "$@"
+  agentdoc="$prefix/node_modules/.bin/agentdoc"
+  [ "$("$agentdoc" --version 2>java.log)" = "$version" ]
+  test ! -s java.log || { cat java.log >&2; exit 1; }
+  "$agentdoc" init --dir "$prefix/new" --name demo --summary "Demo app" --module web=React --lang en --yes >/dev/null
+  (cd mini && "$agentdoc" check && "$agentdoc" read docs/web-booking.html#room-list >/dev/null)
+
+  # No Java, Lean, Lake or Bun. The warning must leave JSON on stdout intact.
+  PATH="$work/node-only" "$agentdoc" check valid --json > valid.json 2> warning.log
+  grep 'Java 11+ unavailable' warning.log
+  node -e 'const r = require("./valid.json"); if (r.errors || r.warnings) throw Error(JSON.stringify(r))'
+  code=0
+  PATH="$work/node-only" "$agentdoc" check broken --json > broken.json 2> warning.log || code=$?
+  test "$code" = 1
+  node -e 'const r = require("./broken.json"); if (r.errors !== 1 || r.findings[0].rule !== "forbid") throw Error(JSON.stringify(r))'
+  echo "ok      installed Lean checker accepted the valid claim and rejected the contradiction"
+
+  cd tlc
   "$agentdoc" tlc -workers 1 -config Job.cfg Job.tla > valid.log
   grep '3 distinct states' valid.log
   if "$agentdoc" tlc -workers 1 -config Fail.cfg Job.tla > invalid.log; then
@@ -44,3 +68,12 @@ cp -R test/fixtures/tlc "$work/tlc"
   fi
   grep 'Invariant NeverDone is violated' invalid.log
 )
+check_install standalone "$work/$host"
+check_install paired "$work/registry/$cli" "$work/registry/$native"
+
+# Preserve only tested tarballs for release jobs.
+if [[ -n "${ARTIFACT_DIR:-}" ]]; then
+  mkdir -p "$ARTIFACT_DIR"
+  cp "$work/registry/$native" "$ARTIFACT_DIR/$platform.tgz"
+  cp "$work/registry/$cli" "$ARTIFACT_DIR/cli.tgz"
+fi
