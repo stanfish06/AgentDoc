@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { readSync } from "node:fs";
-import { basename, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import skill from "../skill/SKILL.md" with { type: "text" };
 import pkg from "../package.json";
@@ -28,6 +29,7 @@ const HELP = `agentdoc ${pkg.version}: check and scaffold agent docs
 Usage:
   agentdoc init [--dir D] [--name N] [--summary S] [--module path=stack ...] [--lang en,zh] [--yes]
   agentdoc check [DIR] [--walk] [--json] [--lang en,zh]
+  agentdoc tlc [TLC options] <model.tla>          run the bundled TLA+ checker (Java 11+)
   agentdoc walk [DIR] [--json]                    count route tokens
   agentdoc map [DIR] [--json]                     doc-to-code pointers and file coverage
   agentdoc add module <path> [--stack S]
@@ -40,8 +42,21 @@ Usage:
   agentdoc skill install                          install the project skill
 `;
 
+// A java launcher on PATH can be a stub with no installed runtime.
+const probe = spawnSync("java", ["-version"], { encoding: "utf8", timeout: 3000 });
+const major = /\bversion\s+"(\d+)/.exec(probe.stderr || probe.stdout || "")?.[1];
+const hasJava = probe.status === 0 && Number(major) >= 11;
+if (!hasJava) {
+  console.error(
+    "agentdoc: warning: Java 11+ unavailable on PATH. Install a Java runtime to run TLC.",
+  );
+}
+
+// Pass TLC's flags through unchanged, including -config and -workers.
+const args = process.argv.slice(2);
+const isTlc = args[0] === "tlc";
 const { values: v, positionals: pos } = parseArgs({
-  args: process.argv.slice(2),
+  args: isTlc ? [] : args,
   allowPositionals: true,
   options: {
     dir: { type: "string" },
@@ -145,6 +160,17 @@ const parseModule = (s: string): Module => {
 };
 
 function main(): number {
+  if (isTlc) {
+    if (!hasJava) return 2;
+    // Bun's standalone executable has a virtual module directory.
+    const base = import.meta.dirname.startsWith("/$bunfs/")
+      ? dirname(process.execPath)
+      : import.meta.dirname;
+    const jar = resolve(base, "../vendor/tla/tla2tools.jar");
+    const tlc = spawnSync("java", ["-jar", jar, ...args.slice(1)], { stdio: "inherit" });
+    if (tlc.error) throw tlc.error;
+    return tlc.status ?? 2;
+  }
   if (v.version) return (void console.log(pkg.version), 0);
   if (v.help) return (void console.log(HELP), 0);
   if (!cmd) return (void console.log(HELP), 1);

@@ -8,7 +8,8 @@
     "agentdoc": "dist/cli.js"
   },
   "files": [
-    "dist/cli.js"
+    "dist/cli.js",
+    "vendor/tla"
   ],
   "engines": {
     "node": ">=22"

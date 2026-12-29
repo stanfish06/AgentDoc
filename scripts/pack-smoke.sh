@@ -31,3 +31,16 @@ echo "$out"
 echo "$out" | grep -q "warn   claim-unchecked"
 echo "$out" | grep -q "^0 errors, 1 warnings$"
 echo "ok      installed package runs under node"
+
+# Run TLC in the fixture directory so it resolves relative paths outside the package.
+cp -R test/fixtures/tlc "$work/tlc"
+(
+  cd "$work/tlc"
+  "$agentdoc" tlc -workers 1 -config Job.cfg Job.tla > valid.log
+  grep '3 distinct states' valid.log
+  if "$agentdoc" tlc -workers 1 -config Fail.cfg Job.tla > invalid.log; then
+    echo "expected a counterexample" >&2
+    exit 1
+  fi
+  grep 'Invariant NeverDone is violated' invalid.log
+)

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIXTURE, copyTree, replaceIn, tempDir } from "./helpers.ts";
 
@@ -135,6 +135,39 @@ test("check --walk prints the routes even when check has errors", () => {
   expect(r.out).toContain("ok    backend/AGENTS.md");
 });
 
+test("every invocation without Java warns once on stderr and keeps the command's status", () => {
+  const dir = tempDir();
+  for (const [args, status] of [
+    [[], 1],
+    [["--help"], 0],
+    [["--version"], 0],
+    [["check", FIXTURE, "--json"], 0],
+    [["tlc", "-help"], 2],
+  ] as const) {
+    const p = Bun.spawnSync([process.execPath, CLI, ...args], {
+      env: { ...process.env, PATH: dir },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(p.exitCode).toBe(status);
+    expect(p.stderr.toString()).toMatch(/^agentdoc: warning: Java 11\+ unavailable[^\n]*\n$/);
+    if (args[0] === "check") expect(JSON.parse(p.stdout.toString()).errors).toBe(0);
+  }
+});
+
+test("a broken launcher or old JVM also warns", () => {
+  const dir = tempDir();
+  for (const command of ["exit 1", `echo 'java version "1.8.0"' >&2`]) {
+    writeFileSync(join(dir, "java"), "#!/bin/sh\n" + command + "\n", { mode: 0o755 });
+    const p = Bun.spawnSync([process.execPath, CLI, "--version"], {
+      env: { ...process.env, PATH: dir },
+      stderr: "pipe",
+    });
+    expect(p.stderr.toString()).toContain("Java 11+ unavailable");
+    expect(p.exitCode).toBe(0);
+  }
+});
+
 test("the node bundle runs without bun, and warns once when no Lean checker is installed", () => {
   const out = join(tempDir(), "cli.js");
   const build = Bun.spawnSync(["bun", "build", CLI, "--target", "node", "--outfile", out]);
@@ -147,8 +180,10 @@ test("the node bundle runs without bun, and warns once when no Lean checker is i
   // away from the checkout there is no lake output beside the bundle
   const env = { ...process.env };
   delete env.AGENTDOC_LEAN_EXE;
-  const p = Bun.spawnSync(["node", out, "check", dir], { env, stdout: "pipe", stderr: "pipe" });
-  expect(p.stderr.toString()).toBe("");
+  const node = Bun.which("node")!;
+  env.PATH = tempDir();
+  const p = Bun.spawnSync([node, out, "check", dir], { env, stdout: "pipe", stderr: "pipe" });
+  expect(p.stderr.toString()).toContain("Java 11+ unavailable");
   expect(p.stdout.toString()).toContain("warn   claim-unchecked  claim fences are not checked");
   expect(p.stdout.toString()).toEndWith("0 errors, 1 warnings\n");
   expect(p.exitCode).toBe(0);

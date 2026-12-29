@@ -1,0 +1,4 @@
+TLA+ tools, upstream release asset (unmodified)
+https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+Build revision 52a6ba2d8259ab43c365cc525d4f36e4da2986c9
+The MIT license is in LICENSE. Bundled library notices are inside the JAR.
