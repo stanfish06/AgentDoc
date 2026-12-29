@@ -15,7 +15,7 @@ flowchart LR
 
 | Layer | Tool | Covers | Command |
 | --- | --- | --- | --- |
-| docs | agentdoc, lake | links, records, claim fences, route budget | `make docs` |
+| docs | agentdoc, lake | links, records, claims, TLA+ coverage, route budget | `make docs` |
 | unit | bun test | parser, Lean findings, scaffold, CLI | `bun test` |
 | types | tsc | `src/` and `test/` | `bun run typecheck` |
 | lint | oxlint | `src/` and `test/` | `bun run lint` |
@@ -28,16 +28,28 @@ flowchart LR
 | --- | --- |
 | self-check | `make check` exits 0 on this repo |
 | npm install | with only Node on `PATH`, a valid claim passes and a contradiction returns a `forbid` finding with exit 1 |
-| Java unavailable | each invocation warns once on stderr, JSON stays parseable and only `tlc` requires Java |
-| TLA+ | TLC visits three distinct job states and reports a counterexample with the second configuration |
+| Java unavailable | each invocation warns once on stderr, JSON stays parseable and `check` marks models unchecked while still evaluating claims |
+| TLA+ | `check` rejects pending states, accepts the three documented job states and reports a counterexample for a violated invariant |
 | missing premise | a `require` whose head is not derived is reported on the section fact |
 | entailment | a `conclude` that does not follow from the named decisions is reported |
 | no fence | a tree with no claim fence does not start the Lean checker |
 | HTML doc | a page no markdown doc routes to, and a citation of a target that is gone, are each reported |
 
+## Model replay
+
+[AgentDocCLI](models/AgentDocCLI.tla) models 32 command scenarios with and without Java. TLC explores 302 distinct states. For each of the 64 terminal outcomes, `test/self-model.test.ts` runs the real CLI against a disposable fixture and compares its exit code, Java warning and solver launches with the prediction. This covers the modeled scenarios, not every input or filesystem error.
+
+Run `make check` from the checkout. To replay against an installed CLI after the build, run
+
+```bash
+AGENTDOC_TEST_CLI="$(command -v agentdoc)" bun test test/self-model.test.ts
+```
+
+When adding a command, add a scenario and transition to the model, document its predicate in the [flow fence](architecture.md#cli-state-model) and provide a concrete invocation in the test. A missing disposition should fail `agentdoc check` with `flow-uncovered`. A missing test case should fail replay.
+
 ## Environment
 
-`make pack` needs Bun, Node 22 or later, npm, the pinned Lean toolchain and Java 11+. `make check` needs bun, and Lean 4.37.1 on `PATH` via elan (`~/.elan/bin`). The docs target builds the Lean executable before `bun src/cli.ts check --walk`. Unit tests spawn that executable. Details are in `docs/development.md`.
+`make pack` needs Bun, Node 22 or later, npm, the pinned Lean toolchain and Java 11+. For all tests, `make check` needs Bun, Node, Java 11+ and Lean 4.37.1 on `PATH` via elan (`~/.elan/bin`). The docs target builds the Lean executable before `bun src/cli.ts check --walk`. Unit tests spawn that executable. Details are in `docs/development.md`.
 
 ## Rules
 

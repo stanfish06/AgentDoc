@@ -4,7 +4,7 @@ Toolchain and commands for this repo. `make check` is the command that runs them
 
 ## Toolchain
 
-The CLI is TypeScript on bun. The checker is Lean 4.37.1, installed with elan. elan was installed with `--no-modify-path`, so a shell that does not already have it needs `~/.elan/bin` on `PATH`. The `Makefile` prepends that directory for its recipes. `lean-toolchain` pins that Lean version. There is no Mathlib dependency.
+Install Bun, Node 22+ with npm, Java 11+ and elan to run the full suite. The CLI is TypeScript on Bun. The repo includes the TLC JAR under `vendor/tla/`. The checker is Lean 4.37.1, installed with elan. elan was installed with `--no-modify-path`, so a shell that does not already have it needs `~/.elan/bin` on `PATH`. The `Makefile` prepends that directory for its recipes. `lean-toolchain` pins that Lean version. There is no Mathlib dependency.
 
 `bun install` installs the TypeScript dependencies from `bun.lock`. `lake build` writes the `agentdoc-check` executable. The CLI uses that executable when `AGENTDOC_LEAN_EXE` is unset. If the variable is set and the path is missing, check reports one error and does not decide the theory itself.
 
@@ -21,7 +21,7 @@ make pack
 
 `make docs` runs `lake build`, then `bun src/cli.ts check --walk`. `make check` runs docs, then `bun test`, `bun run typecheck`, `bun run lint`, and `bun run fmt:check`.
 
-`make pack` runs `scripts/pack-smoke.sh` with Node 22+, npm and Java 11+. It installs both package layouts offline, verifies Lean with only Node on `PATH`, then runs TLC with passing and failing configurations in a temporary copy of the job model.
+`make pack` runs `scripts/pack-smoke.sh` with Node 22+, npm and Java 11+. It installs both package layouts offline, verifies Lean with only Node on `PATH`, then tests model scaffolding, state coverage and invariant failures through `check`. Both installations also check this repository.
 
 `bun run fmt` rewrites TypeScript. `UPDATE_GOLDEN=1 bun test` rewrites `test/golden/` after a template or skill change; review that diff.
 

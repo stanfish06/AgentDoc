@@ -6,8 +6,9 @@ Each record states the context, the decision, the alternatives considered and th
 | --- | --- | --- |
 | D1 | Structural checks stay | dropping the v1 layout rules |
 | D2 | Coherence is a proved Horn checker | an LLM doc judge |
-| D3 | Claim fences are the only formal surface | judging prose |
+| D3 | Lean reads claims from claim fences | judging prose |
 | D4 | HTML docs are free-form and routed from markdown | a required HTML skeleton, or HTML rendered from markdown |
+| D5 | Check reachable states against documented handlers | a checklist of state names |
 
 ## D1. Structural checks stay
 
@@ -31,7 +32,7 @@ decision D1
 
 Context: a citation can resolve and still be the wrong claim. Doc A can depend on decision B, and B can state something that contradicts the section that cites it.
 
-Decision: coherence is a ground Horn theory. The Lean executable decides it, and the proof is part of that executable. The CLI does not call a model.
+Decision: coherence is a ground Horn theory. The Lean executable decides it, and the proof is part of that executable. The CLI does not call an LLM.
 
 Alternatives:
 
@@ -48,11 +49,11 @@ decision D2
   at src/claim.ts "function runLean"
 ```
 
-## D3. Claim fences are the only formal surface
+## D3. Lean reads claims from claim fences
 
 Context: two readers can take the same paragraph two ways. A checker cannot see that disagreement unless the claim is written as clauses.
 
-Decision: a fence is formal only when its info string is exactly `claim`. Prose, including this paragraph, is not judged. `AGENTS.md` stays a router. Decision records and architecture sections carry the fences.
+Decision: Lean receives clauses from fences whose first info token is `claim`. Record D5 adds a separate input for state coverage. Prose, including this paragraph, is not judged. `AGENTS.md` stays a router. Decision records and architecture sections carry the fences.
 
 Alternatives:
 
@@ -85,4 +86,19 @@ decision D4
   forbid html_docs(formal)
   at src/html.ts "export function parseHtml"
   at src/check.ts "// HTML docs: content is free-form"
+```
+
+## D5. Check reachable states against documented handlers
+
+A list of state names can stay unchanged when a new transition makes an undocumented situation reachable.
+
+AgentDoc runs TLC on each configured model, then asks whether every reachable state satisfies at least one documented predicate. A `flow` fence links each predicate to a handler or gives a reason for skipping it. This extends D3 while keeping the Lean theory independent of the TLA+ model.
+
+A checklist would catch spelling mistakes but could miss a new combination of variables. TLC can show the steps that reach that combination. The result depends on the configured transitions and bounds. [Replay tests](testing.md#model-replay) compare the CLI with its model.
+
+```claim
+decision D5
+  infer state_coverage(tlc)
+  at src/tlc.ts "function checkModels"
+  at src/flow.ts "function collectFlows"
 ```

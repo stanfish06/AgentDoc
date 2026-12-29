@@ -6,7 +6,7 @@ How the parts of agentdoc fit together. The reasons are records in `docs/design.
 
 `src/` is the TypeScript CLI, run with bun. `AgentDoc/` is the Lean 4 checker. `docs/` is this layout, and the CLI checks it. `skill/` and `templates/` are what `init` writes. `test/claim.test.ts` covers the Lean findings.
 
-`src/cli.ts` reads the command. `src/check.ts` runs the structural rules and then `src/claim.ts`. `src/md.ts` parses markdown and `src/html.ts` parses HTML docs. `src/map.ts` lists the code files each decision, section and `AGENTS.md` points at, and warns for module folders where fewer than `mapMinPinned` (default 0.5) of the files are pinned by a file path or `at` line. A file under a cited folder only is routed. `agentdoc map` always exits 0. `AgentDoc/Check.lean` reads a theory on stdin and writes findings. `lakefile.toml` builds the checker. `agentdoc.json` names the two modules.
+`src/cli.ts` dispatches commands and `src/help.ts` formats help. `src/check.ts` runs the structural rules, checks claims through `src/claim.ts` and checks model pairs through `src/tlc.ts`. `src/flow.ts` collects state links for both check and map. `src/md.ts` parses markdown and `src/html.ts` parses HTML docs. `src/map.ts` lists the code files each decision, section and `AGENTS.md` points at, and warns for module folders where fewer than `mapMinPinned` (default 0.5) of the files are pinned by a file path or `at` line. A file under a cited folder only is routed. `agentdoc map` always exits 0. `AgentDoc/Check.lean` reads a theory on stdin and writes findings. `lakefile.toml` builds the checker. `agentdoc.json` names the two modules.
 
 `skip` in `agentdoc.json` replaces the default directory list, so this repo repeats that list and adds `golden` and `fixtures`. `test/golden/` is `init` output and still contains unfilled markers. `test/fixtures/` is a separate tree; its relative `docs/` citations would otherwise resolve to this file.
 
@@ -83,7 +83,17 @@ The block above is a `text` fence, so check does not treat it as a claim. The li
 Keywords are `decision`, `section`, `depends`, `fact`, `given`, `infer`, `require`, `forbid`, `conclude`, `replaces`, `fun`, and `at`. A variable is `?name`. A bare word or a quoted string is a constant.
 
 `at path` or `at path "text"` inside a decision or section points it at code. The path resolves like a backticked path in prose. Check reports `claim-at` when the path is missing or the file does not contain the text literally. A replaced decision's `at` lines are skipped. Lean never sees them, so a pointer adds no fact to the theory.
+
 ## CLI state model
+
+```claim
+section "CLI state model"
+  depends D5
+  conclude state_coverage(tlc)
+  at test/self-model.test.ts "function outcomes"
+```
+
+See [Documenting reachable states](models.md) for the fence syntax and how to read a counterexample.
 
 [AgentDocCLI](models/AgentDocCLI.tla) and [its configuration](models/AgentDocCLI.cfg) model one invocation. The input is a command scenario and whether Java is usable. Checks proceed through document validation, optional Lean evaluation, model verification, state coverage and reporting. The model assumes each operation returns and that the process can advance. TLC checks termination under weak fairness, backend selection, warnings and exit codes.
 

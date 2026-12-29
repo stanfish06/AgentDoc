@@ -1,5 +1,4 @@
-// Claim fences are the only formal surface. This file parses them and asks the Lean
-// executable for findings. It does not decide whether a claim follows.
+// Parse claim fences here. The Lean executable decides whether each claim follows.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
