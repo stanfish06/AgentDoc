@@ -49,7 +49,7 @@ section "Coherence"
 
 When a file contains a claim fence, `src/claim.ts` sends the parsed theory to the Lean executable and prints the findings it returns. An explicit `AGENTDOC_LEAN_EXE` takes precedence. A missing override produces a `claim-lean` error. Otherwise the CLI looks for the Lake build, a checker in the local tarball, then the platform package installed by npm. If none is available, `claim-unchecked` warns once and the claims stay undecided.
 
-`src/cli.ts` probes Java on every invocation. An unavailable Java 11+ runtime produces one stderr warning outside the findings report. Only `agentdoc tlc` runs the bundled TLA+ checker. It forwards arguments and the working directory to TLC and returns its exit status, or exits 2 if Java is unavailable.
+`src/cli.ts` probes Java on every invocation. An unavailable Java 11+ runtime produces one stderr warning outside the findings report. With no usable Java runtime, `agentdoc check` still checks claims and labels model pairs unchecked. See the CLI state model below.
 
 Clauses are range-restricted Horn. `given` is an axiom for both obligations and conclusions. A section `fact` counts for obligations only. `infer` on a live decision derives. `replaces` drops the named decision from the live theory. `fun` declares that the last argument is a value.
 
@@ -83,3 +83,34 @@ The block above is a `text` fence, so check does not treat it as a claim. The li
 Keywords are `decision`, `section`, `depends`, `fact`, `given`, `infer`, `require`, `forbid`, `conclude`, `replaces`, `fun`, and `at`. A variable is `?name`. A bare word or a quoted string is a constant.
 
 `at path` or `at path "text"` inside a decision or section points it at code. The path resolves like a backticked path in prose. Check reports `claim-at` when the path is missing or the file does not contain the text literally. A replaced decision's `at` lines are skipped. Lean never sees them, so a pointer adds no fact to the theory.
+## CLI state model
+
+[AgentDocCLI](models/AgentDocCLI.tla) and [its configuration](models/AgentDocCLI.cfg) model one invocation. The input is a command scenario and whether Java is usable. Checks proceed through document validation, optional Lean evaluation, model verification, state coverage and reporting. The model assumes each operation returns and that the process can advance. TLC checks termination under weak fairness, backend selection, warnings and exit codes.
+
+```flow
+model AgentDocCLI
+handled Probe at src/tlc.ts "function javaAvailable"
+handled Dispatch at src/cli.ts "function main"
+handled ShowHelp at src/cli.ts "printHelp(pos)"
+handled Scaffold at src/scaffold.ts "function init"
+handled CheckDocs at src/check.ts "function checkReport"
+handled RunLean at src/claim.ts "function runLean"
+handled AfterClaims at src/check.ts "checkModels(repo"
+handled RunTLC at src/tlc.ts "verify(work, name)"
+handled CheckCoverage at src/tlc.ts "verify(work, wrapper)"
+skipped SkipTLC "Without Java, record tlc-unchecked and retain the document and Lean findings."
+handled Report at src/cli.ts "printFindings(findings)"
+handled CountTokens at src/walk.ts "function walk"
+handled MapCode at src/map.ts "function docMap"
+handled AddModule at src/scaffold.ts "function addModule"
+handled AddDecision at src/scaffold.ts "function addDecision"
+handled AddDoc at src/scaffold.ts "function addDoc"
+handled AddModel at src/scaffold.ts "function addModel"
+handled ReadDoc at src/cli.ts "function readPart"
+handled Intake at src/scaffold.ts "function intake"
+handled Index at src/scaffold.ts "function index"
+handled ShowSkill at src/cli.ts "process.stdout.write(skill)"
+handled InstallSkill at src/scaffold.ts "function installSkill"
+handled RejectInput at src/cli.ts "process.exitCode = 2"
+handled Exited at src/cli.ts "process.exitCode = main()"
+```

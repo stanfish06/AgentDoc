@@ -2,6 +2,7 @@
 # Exercise both the standalone host tarball and the two packages used by npm releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+repo="$PWD"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 unset AGENTDOC_LEAN_EXE
@@ -48,6 +49,10 @@ check_install() (
   test ! -s java.log || { cat java.log >&2; exit 1; }
   "$agentdoc" init --dir "$prefix/new" --name demo --summary "Demo app" --module web=React --lang en --yes >/dev/null
   (cd mini && "$agentdoc" check && "$agentdoc" read docs/web-booking.html#room-list >/dev/null)
+
+  # The installed CLI must verify the project that built it, including its own model.
+  "$agentdoc" check "$repo" --walk --json > "$prefix/self.json"
+  node -e 'const r=require(process.argv[1]); if(!r.models?.some(m=>m.file==="docs/models/AgentDocCLI.tla" && m.status==="passed") || r.warnings) throw Error(JSON.stringify(r))' "$prefix/self.json"
 
   # No Java, Lean, Lake or Bun. The warning must leave JSON on stdout intact.
   PATH="$work/node-only" "$agentdoc" check valid --json > valid.json 2> warning.log
