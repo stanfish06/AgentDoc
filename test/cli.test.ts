@@ -1,3 +1,5 @@
+import { formatHelp } from "../src/help.ts";
+import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "bun:test";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -196,4 +198,24 @@ test("the node bundle runs without bun, and warns once when no Lean checker is i
   expect(p.stdout.toString()).toContain("warn   claim-unchecked  claim fences are not checked");
   expect(p.stdout.toString()).toEndWith("0 errors, 1 warnings\n");
   expect(p.exitCode).toBe(0);
+});
+
+test("help separates commands, arguments, flags and examples without ANSI when piped", () => {
+  const help = cli(["--help"]).out;
+  expect(help).toMatch(/Usage:[\s\S]+Commands:[\s\S]+Arguments:[\s\S]+Flags:[\s\S]+Examples:/);
+  expect(help).not.toContain("\x1b[");
+  expect(cli(["add", "model", "--help"]).out).toContain("handled Running");
+  expect(cli(["check", "--help"]).out).toContain("--walk");
+});
+
+test("color does not shift help columns or affect wrapping", () => {
+  for (const cols of [40, 60, 100]) {
+    for (const args of [[], ["add", "model"], ["check"], ["init"]]) {
+      const text = formatHelp(args, cols, false);
+      const ansi = formatHelp(args, cols, true);
+      expect(ansi).toContain("\x1b[1;33m");
+      expect(stripVTControlCharacters(ansi)).toBe(text);
+      expect(Math.max(...text.split("\n").map((l) => l.length))).toBeLessThanOrEqual(cols);
+    }
+  }
 });

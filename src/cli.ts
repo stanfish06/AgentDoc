@@ -4,6 +4,7 @@ import { basename, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import skill from "../skill/SKILL.md" with { type: "text" };
 import pkg from "../package.json";
+import { printHelp } from "./help.ts";
 import { javaAvailable } from "./tlc.ts";
 import { checkReport, type Finding } from "./check.ts";
 import { type Module } from "./config.ts";
@@ -24,24 +25,6 @@ import {
 } from "./scaffold.ts";
 import { docMap, formatMap } from "./map.ts";
 import { type Route, walk } from "./walk.ts";
-
-const HELP = `agentdoc ${pkg.version}: check and scaffold agent docs
-
-Usage:
-  agentdoc init [--dir D] [--name N] [--summary S] [--module path=stack ...] [--lang en,zh] [--yes]
-  agentdoc check [DIR] [--walk] [--json] [--lang en,zh]  check docs, Lean claims and TLA+ models
-  agentdoc walk [DIR] [--json]                    count route tokens
-  agentdoc map [DIR] [--json]                     doc-to-code pointers and file coverage
-  agentdoc add model <Name>                      scaffold TLA+ and a flow fence
-  agentdoc add module <path> [--stack S]
-  agentdoc add decision "<title>" [--instead-of "<alternative>"]
-  agentdoc add doc <module>-<topic> [--html]
-  agentdoc read <doc>[#<ref>] [--dir D]               print a doc, a markdown section or an HTML reference target
-  agentdoc intake <spec-file>                     record conflicts from a spec
-  agentdoc index                                  rebuild the decision table
-  agentdoc skill                                  print the project skill
-  agentdoc skill install                          install the project skill
-`;
 
 const hasJava = javaAvailable();
 if (!hasJava) {
@@ -156,8 +139,8 @@ const parseModule = (s: string): Module => {
 
 function main(): number {
   if (v.version) return (void console.log(pkg.version), 0);
-  if (v.help) return (void console.log(HELP), 0);
-  if (!cmd) return (void console.log(HELP), 1);
+  if (v.help) return (printHelp(pos), 0);
+  if (!cmd) return (printHelp([]), 1);
   const cwd = process.cwd();
   switch (cmd) {
     case "init": {
@@ -248,7 +231,8 @@ function main(): number {
       else process.stdout.write(skill);
       return 0;
     default:
-      console.error(`unknown command: ${cmd}\n\n${HELP}`);
+      console.error(`unknown command: ${cmd}\n`);
+      printHelp([], process.stderr);
       return 1;
   }
 }
