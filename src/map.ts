@@ -1,7 +1,8 @@
 // Doc-to-code map: which code files the docs point at, and how directly. Files are the unit;
-// the map never reads code. It reports only, so every finding is a warning.
+// flow handlers are validated against their source before they count as pointers.
 import { statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { collectFlows } from "./flow.ts";
 import { parseClaims } from "./claim.ts";
 import { type Doc } from "./md.ts";
 import { decisionRecords, docCites, linkTarget, pathLike, resolvePath } from "./refs.ts";
@@ -10,7 +11,13 @@ import { isHtmlDoc, isMarkdown, type Repo } from "./repo.ts";
 export type PointerKind = "at" | "path" | "link";
 export type Target = { path: string; dir: boolean; kind: PointerKind; line: number };
 /** A decision, a doc section or an AGENTS.md, with the code it points at. */
-export type Item = { owner: string; file: string; line: number; targets: Target[] };
+export type Item = {
+  owner: string;
+  file: string;
+  line: number;
+  targets: Target[];
+  skipReason?: string;
+};
 /** pinned: a pointer names the file. routed: only a folder above it is named. none: neither. */
 export type Level = "pinned" | "routed" | "none";
 export type FileCov = {
@@ -119,6 +126,15 @@ function collectItems(repo: Repo): Item[] {
       add(o, { ...r, kind: "at", line: a.line });
     }
   }
+  for (const [model, flow] of collectFlows(repo, [])) {
+    for (const disposition of flow.dispositions) {
+      const { predicate, file, line } = disposition;
+      const owner = `${model}.${predicate}`;
+      if (disposition.kind === "skipped")
+        items.set(owner, { owner, file, line, targets: [], skipReason: disposition.reason });
+      else add({ owner, file, line }, { path: disposition.path, line, kind: "at", dir: false });
+    }
+  }
   // an HTML doc's pointers belong to the enclosing reference target, else to the file
   for (const file of repo.files.filter((f) => isHtmlDoc(repo, f))) {
     const doc = repo.html(file);
@@ -223,6 +239,7 @@ export function formatMap(map: DocMap, color: boolean): string {
   const out: string[] = [bold("Docs to code"), ""];
   for (const it of map.items) {
     out.push(`  ${bold(it.owner)}  ${dim(`${it.file}:${it.line}`)}`);
+    if (it.skipReason) out.push(`    skipped  ${it.skipReason}`);
     for (const t of it.targets)
       out.push(`    ${dim(t.kind.padEnd(4))}  ${t.path}${t.dir ? "/" : ""}`);
   }

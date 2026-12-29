@@ -7,3 +7,11 @@ declare module "*/Makefile" {
   const text: string;
   export default text;
 }
+declare module "*.tla" {
+  const text: string;
+  export default text;
+}
+declare module "*.cfg" {
+  const text: string;
+  export default text;
+}

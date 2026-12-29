@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { checkModels } from "./tlc.ts";
 import { checkClaims } from "./claim.ts";
 import { findRef } from "./html.ts";
 import { proseLines, type Span } from "./md.ts";
@@ -36,6 +37,10 @@ const DATE_LINE =
 const MAKE = /^make\s+([A-Za-z0-9_.-]+)/;
 
 export function check(repo: Repo): Finding[] {
+  return checkReport(repo).findings;
+}
+
+export function checkReport(repo: Repo, java?: boolean) {
   const out: Finding[] = [];
   const add = (
     file: string,
@@ -269,7 +274,11 @@ export function check(repo: Repo): Finding[] {
 
   checkLangPairs(repo, add);
   out.push(...checkClaims(repo));
-  return silence(repo, out).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  const models = checkModels(repo, out, java);
+  const findings = silence(repo, out).sort(
+    (a, b) => a.file.localeCompare(b.file) || a.line - b.line,
+  );
+  return { findings, models };
 }
 
 const IGNORE = /agentdoc-ignore(-file)?\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)/g;

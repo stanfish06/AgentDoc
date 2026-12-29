@@ -59,14 +59,31 @@ check_install() (
   node -e 'const r = require("./broken.json"); if (r.errors !== 1 || r.findings[0].rule !== "forbid") throw Error(JSON.stringify(r))'
   echo "ok      installed Lean checker accepted the valid claim and rejected the contradiction"
 
-  cd tlc
-  "$agentdoc" tlc -workers 1 -config Job.cfg Job.tla > valid.log
-  grep '3 distinct states' valid.log
-  if "$agentdoc" tlc -workers 1 -config Fail.cfg Job.tla > invalid.log; then
-    echo "expected a counterexample" >&2
-    exit 1
-  fi
-  grep 'Invariant NeverDone is violated' invalid.log
+  cp -R valid "$prefix/project"
+  cd "$prefix/project"
+  "$agentdoc" add model Job
+  # The scaffold must stay pending until its states have real dispositions.
+  code=0
+  "$agentdoc" check --json > "$prefix/pending.json" || code=$?
+  test "$code" = 1
+  grep -q '"flow-uncovered"' "$prefix/pending.json"
+  node --input-type=module <<'JS'
+import {readFileSync, writeFileSync} from "node:fs";
+const doc = "docs/architecture.md";
+writeFileSync(doc, readFileSync(doc, "utf8")
+  .replace("pending Queued", 'handled Queued at backend/src/main/java/App.java "class App"')
+  .replace("pending Running", 'skipped Running "Worker owns the running job"')
+  .replace("pending Done", 'skipped Done "Terminal state"'));
+JS
+  "$agentdoc" check --walk --json > "$prefix/verified.json"
+  node -e 'const r = require(process.argv[1]); if (r.warnings || r.models[0].status !== "passed" || r.models[0].states !== 3 || !r.routes.length) throw Error(JSON.stringify(r))' "$prefix/verified.json"
+  cp "$work/tlc/Job.tla" docs/models/
+  cp "$work/tlc/Fail.cfg" docs/models/Job.cfg
+  code=0
+  "$agentdoc" check --json > "$prefix/failed.json" || code=$?
+  test "$code" = 1
+  grep -q 'Invariant NeverDone is violated' "$prefix/failed.json"
+  echo "ok      add model, pending coverage, check --walk and failing invariant"
 )
 check_install standalone "$work/$host"
 check_install paired "$work/registry/$cli" "$work/registry/$native"

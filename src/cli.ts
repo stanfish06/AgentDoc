@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
 import { readSync } from "node:fs";
-import { basename, dirname, relative, resolve } from "node:path";
+import { basename, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import skill from "../skill/SKILL.md" with { type: "text" };
 import pkg from "../package.json";
-import { check, type Finding } from "./check.ts";
+import { javaAvailable } from "./tlc.ts";
+import { checkReport, type Finding } from "./check.ts";
 import { type Module } from "./config.ts";
 import { findRef, refSource } from "./html.ts";
 import { sectionText, slug } from "./md.ts";
@@ -16,6 +16,7 @@ import {
   addDecision,
   addDoc,
   addModule,
+  addModel,
   index,
   init,
   installSkill,
@@ -24,15 +25,14 @@ import {
 import { docMap, formatMap } from "./map.ts";
 import { type Route, walk } from "./walk.ts";
 
-const TLC_USAGE = "agentdoc tlc [TLC options] <model.tla>";
 const HELP = `agentdoc ${pkg.version}: check and scaffold agent docs
 
 Usage:
   agentdoc init [--dir D] [--name N] [--summary S] [--module path=stack ...] [--lang en,zh] [--yes]
-  agentdoc check [DIR] [--walk] [--json] [--lang en,zh]
-  ${TLC_USAGE}          run the bundled TLA+ checker (Java 11+)
+  agentdoc check [DIR] [--walk] [--json] [--lang en,zh]  check docs, Lean claims and TLA+ models
   agentdoc walk [DIR] [--json]                    count route tokens
   agentdoc map [DIR] [--json]                     doc-to-code pointers and file coverage
+  agentdoc add model <Name>                      scaffold TLA+ and a flow fence
   agentdoc add module <path> [--stack S]
   agentdoc add decision "<title>" [--instead-of "<alternative>"]
   agentdoc add doc <module>-<topic> [--html]
@@ -43,21 +43,15 @@ Usage:
   agentdoc skill install                          install the project skill
 `;
 
-// A java launcher on PATH can be a stub with no installed runtime.
-const probe = spawnSync("java", ["-version"], { encoding: "utf8", timeout: 3000 });
-const major = /\bversion\s+"(\d+)/.exec(probe.stderr || probe.stdout || "")?.[1];
-const hasJava = probe.status === 0 && Number(major) >= 11;
+const hasJava = javaAvailable();
 if (!hasJava) {
   console.error(
     "agentdoc: warning: Java 11+ unavailable on PATH. Install a Java runtime to run TLC.",
   );
 }
 
-// Pass TLC's flags through unchanged, including -config and -workers.
-const args = process.argv.slice(2);
-const isTlc = args[0] === "tlc";
 const { values: v, positionals: pos } = parseArgs({
-  args: isTlc ? [] : args,
+  args: process.argv.slice(2),
   allowPositionals: true,
   options: {
     dir: { type: "string" },
@@ -161,24 +155,6 @@ const parseModule = (s: string): Module => {
 };
 
 function main(): number {
-  if (isTlc) {
-    if (args.length === 1 || args[1] === "--help" || args[1] === "-h") {
-      console.log(`Usage: ${TLC_USAGE}
-Example: agentdoc tlc -config Job.cfg Job.tla
-
-Run agentdoc tlc -help for all TLC options.`);
-      return args.length === 1 ? 1 : 0;
-    }
-    if (!hasJava) return 2;
-    // Bun's standalone executable has a virtual module directory.
-    const base = import.meta.dirname.startsWith("/$bunfs/")
-      ? dirname(process.execPath)
-      : import.meta.dirname;
-    const jar = resolve(base, "../vendor/tla/tla2tools.jar");
-    const tlc = spawnSync("java", ["-jar", jar, ...args.slice(1)], { stdio: "inherit" });
-    if (tlc.error) throw tlc.error;
-    return tlc.status ?? 2;
-  }
   if (v.version) return (void console.log(pkg.version), 0);
   if (v.help) return (void console.log(HELP), 0);
   if (!cmd) return (void console.log(HELP), 1);
@@ -202,8 +178,12 @@ Run agentdoc tlc -help for all TLC options.`);
     case "check": {
       const dir = resolve(rest[0] ?? v.dir ?? cwd);
       const repo = openRepo(findRoot(dir), v.lang ? { langs: v.lang.split(",") } : {});
-      const findings = check(repo);
+      const { findings, models } = checkReport(repo, hasJava);
       if (!v.json) {
+        for (const model of models) {
+          const count = model.states === undefined ? "" : ` (${model.states} distinct states)`;
+          console.log(`tlc    ${model.file}  ${model.status}${count}`);
+        }
         // print both reports before combining their exit status
         const failed = printFindings(findings);
         const over = v.walk ? printWalk(dir) : 0;
@@ -213,7 +193,13 @@ Run agentdoc tlc -help for all TLC options.`);
       const errors = findings.filter((f) => f.severity === "error").length;
       const routes = v.walk ? walk(repo) : undefined;
       const walked = routes ? { budget: repo.cfg.walkMaxTokens, routes } : {};
-      const report = { errors, warnings: findings.length - errors, findings, ...walked };
+      const report = {
+        errors,
+        warnings: findings.length - errors,
+        findings,
+        ...(models.length ? { models } : {}),
+        ...walked,
+      };
       console.log(JSON.stringify(report, null, 2));
       return errors || routes?.some((r) => r.over) ? 1 : 0;
     }
@@ -229,7 +215,13 @@ Run agentdoc tlc -help for all TLC options.`);
     case "add": {
       const [what, arg] = rest;
       const root = findRoot(resolve(v.dir ?? cwd));
-      if (!arg) throw new Error("usage: agentdoc add module|decision|doc <arg>");
+      if (what === "model") {
+        if (!arg || rest.length !== 2 || v.html)
+          throw new Error("usage: agentdoc add model <Name>");
+        report(addModel(root, arg));
+        return 0;
+      }
+      if (!arg) throw new Error("usage: agentdoc add module|decision|doc|model <arg>");
       if (what === "module") report(addModule(root, arg, v.stack));
       else if (what === "decision") {
         const r = addDecision(root, arg, v["instead-of"]);

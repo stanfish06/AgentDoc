@@ -12,6 +12,7 @@ export type Doc = {
   ticks: Span[];
   /** markdown link targets outside fences and inline code */
   links: Span[];
+  flows: { line: number; rows: Span[]; closed: boolean }[];
   mermaid: number;
 };
 
@@ -26,6 +27,8 @@ export function parseDoc(text: string): Doc {
   const headings: Heading[] = [];
   const ticks: Span[] = [];
   const links: Span[] = [];
+  const flows: Doc["flows"] = [];
+  let flow: Doc["flows"][number] | undefined;
   let open = "";
   let mermaid = 0;
   lines.forEach((line, i) => {
@@ -34,18 +37,25 @@ export function parseDoc(text: string): Doc {
       const marker = f[1] ?? "";
       if (!open) {
         open = marker;
+        if (f[2]?.trim() === "flow") {
+          flow = { line: i + 1, rows: [], closed: false };
+          flows.push(flow);
+        }
         if ((f[2] ?? "").trim().startsWith("mermaid")) mermaid++;
         fenced.push(true);
         return;
       }
       // a closing fence uses the same character, at least as long, with no info string
       if (marker[0] === open[0] && marker.length >= open.length && !(f[2] ?? "").trim()) {
+        if (flow) flow.closed = true;
+        flow = undefined;
         open = "";
         fenced.push(true);
         return;
       }
     }
     fenced.push(open !== "");
+    if (flow && line.trim()) flow.rows.push({ text: line.trim(), line: i + 1 });
     if (open) return;
     const h = line.match(HEADING);
     if (h) headings.push({ level: (h[1] ?? "").length, text: h[2] ?? "", line: i + 1 });
@@ -54,7 +64,7 @@ export function parseDoc(text: string): Doc {
       links.push({ text: (m[1] ?? "").replace(/^<|>$/g, ""), line: i + 1 });
     }
   });
-  return { lines, fenced, headings, ticks, links, mermaid };
+  return { lines, fenced, headings, ticks, links, flows, mermaid };
 }
 
 /** Text outside fences and inline code, per line (1-based line numbers). */

@@ -1,4 +1,4 @@
-// Commands that write files: init, add module|decision|doc, intake, index.
+// Commands that write files: init, add module|decision|doc|model, intake, index.
 import {
   existsSync,
   lstatSync,
@@ -17,6 +17,8 @@ import docHtmlTpl from "../templates/doc.html" with { type: "text" };
 import docTpl from "../templates/doc.md" with { type: "text" };
 import docsAgentsTpl from "../templates/docs-agents.md" with { type: "text" };
 import makefileTpl from "../templates/Makefile" with { type: "text" };
+import modelConfig from "../templates/model.cfg" with { type: "text" };
+import modelTpl from "../templates/model.tla" with { type: "text" };
 import moduleAgentsTpl from "../templates/module-agents.md" with { type: "text" };
 import rootAgentsTpl from "../templates/root-agents.md" with { type: "text" };
 import skill from "../skill/SKILL.md" with { type: "text" };
@@ -335,6 +337,48 @@ export function addDoc(root: string, name: string, html = false): Result {
     writeNew(root, rel, render(docHtml, { title, name, lang: cfg.langs[0] ?? "en" }), r);
     r.notes.push(`cite ${rel} from a markdown doc; check reports an HTML doc nothing routes to`);
   } else writeDoc(root, `${cfg.docsDir}/${name}.md`, render(docTpl, { title }), cfg.langs, r);
+  return r;
+}
+
+export function addModel(root: string, name: string): Result {
+  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error(
+      "use a TLA+ module name like JobFlow (letters, digits and underscores, starting with a letter)",
+    );
+  }
+  const r = result();
+  const { docsDir } = loadConfig(root);
+  const base = join(docsDir, "models", name);
+  if (relative(root, resolve(root, base)).startsWith(".."))
+    throw new Error("model must be inside the project");
+  const paths = [base + ".tla", base + ".cfg"];
+  // Never pair an existing custom module with an unrelated sample configuration.
+  r.skipped = paths.filter((path) => existsSync(join(root, path)));
+  if (r.skipped.length) {
+    if (r.skipped.length === 1) r.notes.push("incomplete model pair left unchanged");
+    return r;
+  }
+  writeNew(root, base + ".tla", render(modelTpl, { name }), r);
+  writeNew(root, base + ".cfg", modelConfig, r);
+  const arch = join(docsDir, "architecture.md");
+  const block = [
+    "```flow",
+    `model ${name}`,
+    "pending Queued",
+    "pending Running",
+    "pending Done",
+    "```",
+  ].join("\n");
+  edit(
+    root,
+    arch,
+    (text) => text.trimEnd() + "\n\n" + block + "\n",
+    r,
+    `place this fence in a Markdown doc:\n${block}`,
+  );
+  r.notes.push(
+    'replace pending rows with handled <Predicate> at <file> "text" or skipped <Predicate> "reason", then run agentdoc check',
+  );
   return r;
 }
 
