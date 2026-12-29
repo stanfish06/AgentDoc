@@ -1,4 +1,4 @@
-import { formatHelp } from "../src/help.ts";
+import { commands, formatHelp } from "../src/help.ts";
 import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "bun:test";
 import { appendFileSync, writeFileSync } from "node:fs";
@@ -208,9 +208,18 @@ test("help separates commands, arguments, flags and examples without ANSI when p
   expect(cli(["check", "--help"]).out).toContain("--walk");
 });
 
+test("command help explains positional arguments and shows only relevant flags", () => {
+  for (const [name] of commands) {
+    const text = formatHelp(name.split(" "), 100, false);
+    if (/^(add |check|walk|map|read|intake)/.test(name)) expect(text).toContain("Arguments:");
+    expect(text.includes("--walk")).toBe(name === "check");
+    expect(text.includes("--stack")).toBe(name === "add module");
+  }
+});
+
 test("color does not shift help columns or affect wrapping", () => {
   for (const cols of [40, 60, 100]) {
-    for (const args of [[], ["add", "model"], ["check"], ["init"]]) {
+    for (const args of [[], ["add"], ...commands.map(([cmd]) => cmd.split(" "))]) {
       const text = formatHelp(args, cols, false);
       const ansi = formatHelp(args, cols, true);
       expect(ansi).toContain("\x1b[1;33m");

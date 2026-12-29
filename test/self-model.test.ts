@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { commands } from "../src/help.ts";
 import { addModel } from "../src/scaffold.ts";
 import { javaAvailable } from "../src/tlc.ts";
 import { copyTree, FIXTURE, replaceIn, tempDir } from "./helpers.ts";
@@ -49,6 +50,16 @@ const cases: Record<string, string[]> = {
   missingSpec: ["intake", "missing.txt"],
   badAdd: ["add"],
 };
+
+test("every advertised command has a model replay case", () => {
+  for (const [command] of commands) {
+    const parts = command.split(" ");
+    const covered = Object.values(cases).some(
+      (args) => args.slice(0, parts.length).join(" ") === command && !args.includes("--help"),
+    );
+    expect(covered, command).toBe(true);
+  }
+});
 
 function project(request: string) {
   if (request === "init") return tempDir();

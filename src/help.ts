@@ -1,7 +1,7 @@
 import pkg from "../package.json";
 
 type Row = readonly [string, string];
-const commands = [
+export const commands = [
   ["init", "Scaffold project documentation"],
   ["check", "Check docs, Lean claims and TLA+ state coverage"],
   ["walk", "Count tokens along each documentation route"],
@@ -19,7 +19,7 @@ const commands = [
 
 type Command = (typeof commands)[number][0];
 const usage: Record<Command, string> = {
-  init: "[--name NAME] [--summary TEXT] [--module PATH=STACK]...",
+  init: "[--name NAME] [--summary TEXT] [--module PATH=STACK]... [--lang LANGS] [--yes]",
   check: "[DIR] [--walk] [--json] [--lang LANGS]",
   walk: "[DIR] [--json]",
   map: "[DIR] [--json]",
@@ -32,6 +32,24 @@ const usage: Record<Command, string> = {
   index: "",
   skill: "",
   "skill install": "",
+};
+
+const directory: Row = ["DIR", "Project directory (default: current directory)"];
+const document: Row = ["DOC[#REF]", "File with an optional section or HTML target ID"];
+const spec: Row = ["SPEC", "Specification file for intake"];
+const argumentsByCommand: Partial<Record<Command, Row>> = {
+  check: directory,
+  walk: directory,
+  map: directory,
+  read: document,
+  intake: spec,
+  "add module": ["PATH", "Module directory relative to the project root"],
+  "add decision": ["TITLE", "Decision title, quoted if it contains spaces"],
+  "add doc": ["MODULE-TOPIC", "Document name with a module prefix, e.g. api-auth"],
+  "add model": [
+    "NAME",
+    "TLA+ module name, e.g. JobFlow. Use letters, digits and underscores. Start with a letter.",
+  ],
 };
 
 const flags: Row[] = [
@@ -115,30 +133,22 @@ export function formatHelp(args: string[], columns: number, color: boolean): str
   }
   if (!command)
     section("Commands", group ? commands.filter(([k]) => k.startsWith("add ")) : commands);
+  if (command) {
+    const argument = argumentsByCommand[command];
+    if (argument) section("Arguments", [argument]);
+  } else if (group) {
+    section(
+      "Arguments",
+      commands.filter(([k]) => k.startsWith("add ")).map(([k]) => argumentsByCommand[k]!),
+    );
+  } else {
+    section("Arguments", [directory, document, spec]);
+  }
   if (command === "add model") {
-    section("Arguments", [
-      [
-        "NAME",
-        "TLA+ module name, e.g. JobFlow. Use letters, digits and underscores. Start with a letter.",
-      ],
-    ]);
     out.push("");
     wrap("Edit the generated model and replace pending flow rows.");
     wrap('  handled Running at src/job.ts "function run"');
     wrap('  skipped Done "The job has finished"');
-  } else if (!command && !group) {
-    section("Arguments", [
-      ["DIR", "Project directory for check, walk or map"],
-      ["DOC[#REF]", "File with an optional section or target ID"],
-      ["SPEC", "Specification file for intake"],
-    ]);
-  } else if (group || command?.startsWith("add ")) {
-    section(
-      "Arguments",
-      commands
-        .filter(([k]) => k.startsWith("add ") && (!command || k === command))
-        .map(([k]) => [k, usage[k]]),
-    );
   }
   const relevant =
     !command && !group
@@ -153,7 +163,7 @@ export function formatHelp(args: string[], columns: number, color: boolean): str
             key === "--dir DIR" ||
             key.includes("--help") ||
             syntax.includes(key.split(" ")[0]!) ||
-            (command === "init" && (key.includes("--yes") || key.includes("--lang"))),
+            (command === "init" && key.includes("--yes")),
         );
   section("Flags", relevant);
   const examples: Record<Command, string> = {
@@ -165,7 +175,7 @@ export function formatHelp(args: string[], columns: number, color: boolean): str
     "add decision": 'add decision "Use PostgreSQL" --instead-of MySQL',
     "add model": "add model JobFlow",
     "add doc": "add doc api-auth",
-    read: "read docs/architecture.md#flows",
+    read: "read docs/architecture.md",
     intake: "intake spec.md",
     index: "index",
     skill: "skill",
