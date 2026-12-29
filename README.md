@@ -6,14 +6,13 @@
 
 ### Installation
 
-For the current CLI on macOS or Linux, [install the build tools](docs/development.md#toolchain) and run these commands from the checkout.
+With Node.js 22+ on macOS or Linux (arm64 or x64), install [AgentDoc from npm](https://www.npmjs.com/package/@stanfish06/agentdoc).
 
 ```bash
-scripts/install.sh
-export PATH="$HOME/.local/bin:$PATH"
+npm install -g @stanfish06/agentdoc@0.4.0
 ```
 
-The [npm release](https://www.npmjs.com/package/@stanfish06/agentdoc) at 0.3.1 predates the bundled checkers. Java 11+ is required for TLC. Without it, every invocation warns on stderr and model checks are marked unchecked.
+Version 0.4.0 bundles the Lean checker and TLC. Java 11+ is required for TLC. Without it, every invocation warns on stderr and model checks are marked unchecked. See [development](docs/development.md#install) to install from source.
 
 ### Quick start
 
