@@ -9,15 +9,47 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to rebuild and publish
+        description: Existing release tag
         type: string
         required: true
+      check_identity:
+        description: Test npm identity for every package without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  identity:
+    if: inputs.check_identity
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Check npm token exchange for each package
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const registry = 'https://registry.npmjs.org'
+            const failed = []
+            for (const suffix of ['', '-linux-arm64', '-linux-x64', '-darwin-arm64', '-darwin-x64']) {
+              const name = '@stanfish06/agentdoc' + suffix
+              const token = await core.getIDToken('npm:registry.npmjs.org')
+              const url = registry + '/-/npm/v1/oidc/token/exchange/package/' + name.replace('/', '%2f')
+              const response = await fetch(url, {
+                method: 'POST', redirect: 'error',
+                headers: { authorization: 'Bearer ' + token }
+              })
+              // Never print or persist the registry credential.
+              await response.body?.cancel()
+              core.info(name + ' exchange HTTP ' + response.status)
+              if (!response.ok) failed.push(name)
+            }
+            if (failed.length) core.setFailed('Exchange failed for ' + failed.join(', '))
+
   build:
+    if: ${{ !inputs.check_identity }}
     strategy:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
