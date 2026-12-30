@@ -16,6 +16,10 @@ on:
         description: Test npm identity for every package without publishing
         type: boolean
         default: false
+      mirror_only:
+        description: Copy an existing npm release to GitHub Packages without rebuilding or publishing to npm
+        type: boolean
+        default: false
       native_version:
         description: Reuse published checkers only if all four match the tag byte for byte
         type: string
@@ -53,7 +57,7 @@ jobs:
             if (failed.length) core.setFailed('Exchange failed for ' + failed.join(', '))
 
   build:
-    if: ${{ !inputs.check_identity }}
+    if: ${{ !inputs.check_identity && !inputs.mirror_only }}
     strategy:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
@@ -180,3 +184,63 @@ jobs:
           for package in "${pending[@]}"; do
             npm publish "$package" --access public --loglevel=verbose
           done
+
+  mirror:
+    needs: publish
+    if: ${{ !cancelled() && !inputs.check_identity && (needs.publish.result == 'success' || inputs.mirror_only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # Use the workflow's script even when the release tag predates the mirror.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@stanfish06'
+          package-manager-cache: false
+      - name: Check release tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git fetch --depth=1 origin "refs/tags/$RELEASE_TAG"
+          git show FETCH_HEAD:package.json > "$RUNNER_TEMP/release.json"
+          test "$RELEASE_TAG" = "v$(node -p "require('$RUNNER_TEMP/release.json').version")"
+      - name: Mirror and verify npm tarballs
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REUSE_NATIVE: ${{ inputs.native_version }}
+        run: node scripts/mirror.ts
+      - name: Install the CLI and native checker from GitHub Packages
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/verify" --registry=https://npm.pkg.github.com \
+            --include=optional --ignore-scripts --no-audit --no-fund "@stanfish06/agentdoc@${RELEASE_TAG#v}"
+      - name: Check installed versions and registry
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cd "$RUNNER_TEMP/verify"
+          test "$(node_modules/.bin/agentdoc --version)" = "${RELEASE_TAG#v}"
+          node <<'JS'
+          const {packages} = require('./package-lock.json')
+          const name = '@stanfish06/agentdoc'
+          const native = name + '-' + process.platform + '-' + process.arch
+          const pkg = require('./node_modules/' + name + '/package.json')
+          const pin = pkg.optionalDependencies[native]
+          if (require('./node_modules/' + native + '/package.json').version !== pin) throw Error('Wrong native version')
+          for (const key of [name, native]) {
+            const {resolved, version} = packages['node_modules/' + key]
+            if (new URL(resolved).origin !== 'https://npm.pkg.github.com') throw Error('Wrong registry for ' + key)
+            console.log('Installed from GitHub Packages', key, version)
+          }
+          JS

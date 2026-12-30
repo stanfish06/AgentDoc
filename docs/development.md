@@ -43,6 +43,14 @@ To finish a partial release, run the release workflow again with the same `tag`.
 
 For a CLI-only release, run the release workflow manually with the existing `tag` and a published `native_version`. Each runner installs the CLI with that exact pin, compares the installed checker byte for byte with the tagged build and runs `agentdoc check --walk`. Only the CLI is published, and only after all four runners pass.
 
+## GitHub Packages
+
+After npm accepts a release, the mirror job downloads its tarballs from npm and publishes them to [GitHub Packages](https://github.com/stanfish06/AgentDoc/packages) with the job's `GITHUB_TOKEN`. It copies the four pinned checkers before the CLI and includes same-version checkers for full releases. It compares each GitHub download with npm's SHA-512 digest, including versions already on GitHub, then installs the CLI and checks the selected native dependency.
+
+To retry only the mirror, run `gh workflow run release.yml --ref master -f tag=v0.5.0 -f mirror_only=true` with the release tag. For a CLI-only release, supply the original `native_version` too. This mode leaves npm untouched.
+
+The public install stays `npm install -g @stanfish06/agentdoc`. Installing from GitHub requires [GitHub Packages authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry) and read access. Use `npm install -g @stanfish06/agentdoc --registry=https://npm.pkg.github.com` for that install.
+
 ## Templates
 
 Template sources use `{{fill}}`. `src/scaffold.ts` expands that token to `TODO(fill)` when it writes a new tree. A bare `TODO(fill)` in prose is an error; the same marker inside backticks is not.
