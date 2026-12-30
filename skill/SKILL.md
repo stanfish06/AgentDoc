@@ -26,6 +26,14 @@ The CLI owns structure: file names, decision IDs, the decision table, pointer fi
   A link or a backticked `docs/<name>.html#<id>` cites one target. `agentdoc read docs/<name>.html#<id>` prints that element only; read a target this way instead of loading the whole page. Keep scripts, styles and images local so the page opens offline.
 - **Incoming spec or PRD.** Run `agentdoc intake <path>`. Fill the conflicts file it creates: what the docs say, what the spec says, the proposed change. Ask the owner to confirm each item. A confirmed item goes into the design and architecture docs and leaves the conflicts file.
 
+## Sharing traits
+
+Run `agentdoc distill --discover` to gather source passages and anchors. Check the implementation before generalizing a candidate. Identify the conditions that make the rule useful, one cost, the local inputs a recipient must supply and a change that would violate it. Separate independently useful decisions. Preserve source evidence in the catalog and leave local facts and exceptions to the receiving project.
+
+Author one JSON object per `trait` fence in a primary doc. Use `agentdoc distill --schema` for the fields of each catalog entry. The fence itself supplies the first evidence location. Use stable IDs, positive integer versions and explicit required IDs. Check the source, then review both `agentdoc distill` and `agentdoc distill --json` before sharing.
+
+In the target, inspect `agentdoc adopt traits.json`. Write `agentdoc adopt traits.json --select ID --json > plan.json` and fill each selected binding with local evidence. Preview `agentdoc adopt --plan plan.json` and review the diff before using `--apply`. Keep the adoption ledger. Translate mirror prose as needed. Run the local checks and exercise each counterexample in an isolated project. A linked test still needs to run separately.
+
 ## State models
 
 Run `agentdoc add model JobFlow`. Replace the sample transitions and invariant in the generated TLA+ pair. In the primary architecture doc, keep the `flow` fence and replace its pending rows with entries like these.

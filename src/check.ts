@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { checkModels } from "./tlc.ts";
+import { collectTraits } from "./trait.ts";
 import { checkClaims } from "./claim.ts";
 import { findRef } from "./html.ts";
 import { proseLines, type Span } from "./md.ts";
@@ -273,12 +274,16 @@ export function checkReport(repo: Repo, java?: boolean) {
   }
 
   checkLangPairs(repo, add);
-  out.push(...checkClaims(repo));
-  const models = checkModels(repo, out, java);
+  collectTraits(repo, out);
+  const claims = checkClaims(repo);
+  out.push(...claims);
+  const flowFindings: Finding[] = [];
+  const models = checkModels(repo, flowFindings, java);
+  out.push(...flowFindings);
   const findings = silence(repo, out).sort(
     (a, b) => a.file.localeCompare(b.file) || a.line - b.line,
   );
-  return { findings, models };
+  return { findings, models, claims, flowFindings };
 }
 
 const IGNORE = /agentdoc-ignore(-file)?\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)/g;

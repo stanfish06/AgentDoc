@@ -4,15 +4,15 @@ VARIABLES request, java, warned, phase, code, lean, tlc
 vars == <<request, java, warned, phase, code, lean, tlc>>
 
 Checks == {"check", "checkDocsError", "checkLean", "checkConflict",
-           "checkModels", "checkViolation", "checkGap", "checkOver"}
-WithClaims == {"checkLean", "checkConflict", "checkModels"}
+           "checkModels", "checkViolation", "checkGap", "checkOver", "adoptApply"}
+WithClaims == {"checkLean", "checkConflict", "checkModels", "adoptApply"}
 WithModels == {"checkModels", "checkViolation", "checkGap"}
 Writes == {"init", "addModule", "addDecision", "addDoc", "addHtml",
            "addModel", "intake", "index", "installSkill"}
-Misuse == {"missingDoc", "duplicateModule", "badModel", "missingSpec", "badAdd"}
+Misuse == {"missingDoc", "duplicateModule", "badModel", "missingSpec", "badAdd", "badCatalog"}
 Requests == Checks \cup Writes \cup Misuse \cup
             {"help", "version", "bare", "unknown", "walk", "walkOver",
-             "map", "read", "readHtml", "skill"}
+             "map", "distill", "discover", "adopt", "read", "readHtml", "skill"}
 
 Init == /\ request \in Requests
         /\ java \in BOOLEAN
@@ -28,7 +28,11 @@ Dispatch == phase = "dispatch"
 Execute == phase = "execute"
 ShowHelp == Execute /\ request \in {"help", "version", "bare", "unknown"}
 Scaffold == Execute /\ request = "init"
-CheckDocs == Execute /\ request \in Checks
+CheckDocs == Execute /\ request \in Checks /\ request # "adoptApply"
+AdoptApply == Execute /\ request = "adoptApply"
+Distill == Execute /\ request = "distill"
+Discover == Execute /\ request = "discover"
+Adopt == Execute /\ request = "adopt"
 RunLean == phase = "lean"
 RunTLC == phase = "model"
 CheckCoverage == phase = "coverage"
@@ -51,7 +55,7 @@ Move(to, result) == /\ phase' = to
                     /\ code' = result
                     /\ UNCHANGED <<request, java, warned, lean, tlc>>
 
-BeginChecks == /\ CheckDocs
+BeginChecks == /\ (CheckDocs \/ AdoptApply)
                /\ Move(IF request \in WithClaims THEN "lean" ELSE "afterClaims",
                        IF request = "checkDocsError" THEN 1 ELSE 0)
 AfterClaims == phase = "afterClaims"

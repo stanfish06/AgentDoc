@@ -6,6 +6,8 @@ export const commands = [
   ["check", "Check docs, Lean claims and TLA+ state coverage"],
   ["walk", "Count tokens along each documentation route"],
   ["map", "Show code references and state handlers"],
+  ["distill", "Discover candidates or export reviewed traits"],
+  ["adopt", "Inspect a catalog, plan a transfer or apply reviewed changes"],
   ["add module", "Register a module and write its entry file"],
   ["add decision", "Record a design decision"],
   ["add doc", "Create a Markdown or HTML document"],
@@ -23,6 +25,8 @@ const usage: Record<Command, string> = {
   check: "[DIR] [--walk] [--json] [--lang LANGS]",
   walk: "[DIR] [--json]",
   map: "[DIR] [--json]",
+  distill: "[DIR] [--discover | --schema | --select ID] [--json]",
+  adopt: "(CATALOG [--select ID] [--bind KEY=VALUE] | --plan FILE [--apply]) [--json]",
   "add module": "<PATH> [--stack STACK]",
   "add decision": "<TITLE> [--instead-of ALTERNATIVE]",
   "add doc": "<MODULE-TOPIC> [--html]",
@@ -41,6 +45,8 @@ const argumentsByCommand: Partial<Record<Command, Row>> = {
   check: directory,
   walk: directory,
   map: directory,
+  distill: directory,
+  adopt: ["CATALOG", "JSON catalog exported by distill --json"],
   read: document,
   intake: spec,
   "add module": ["PATH", "Module directory relative to the project root"],
@@ -60,7 +66,13 @@ const flags: Row[] = [
   ["--instead-of ALT", "Record the alternative (add decision)"],
   ["--html", "Create an HTML page (add doc)"],
   ["--dir DIR", "Select the project directory"],
-  ["--json", "Print one JSON document (check, walk, map)"],
+  ["--json", "Print one JSON document"],
+  ["--discover", "List candidates for review instead of exporting traits"],
+  ["--schema", "Print the catalog JSON Schema"],
+  ["--select ID", "Select a trait and its dependencies, repeatable"],
+  ["--bind KEY=VALUE", "Set an input by name or ID:name, repeatable"],
+  ["--plan FILE", "Preview the filled JSON plan against the target"],
+  ["--apply", "Write a checked plan to the target"],
   ["--walk", "Include route budgets in check"],
   ["--lang LANGS", "Set languages, e.g. en,zh (init, check)"],
   ["-y, --yes", "Skip setup prompts (init)"],
@@ -154,9 +166,20 @@ export function formatHelp(args: string[], columns: number, color: boolean): str
     !command && !group
       ? flags.filter(
           ([key]) =>
-            !["--name", "--module", "--summary", "--instead-of", "--stack", "--html"].includes(
-              key.split(" ")[0]!,
-            ),
+            ![
+              "--discover",
+              "--schema",
+              "--plan",
+              "--apply",
+              "--bind",
+              "--select",
+              "--name",
+              "--module",
+              "--summary",
+              "--instead-of",
+              "--stack",
+              "--html",
+            ].includes(key.split(" ")[0]!),
         )
       : flags.filter(
           ([key]) =>
@@ -171,6 +194,8 @@ export function formatHelp(args: string[], columns: number, color: boolean): str
     check: "check --walk --json",
     walk: "walk --json",
     map: "map --json",
+    distill: "distill --json > traits.json",
+    adopt: "adopt traits.json --select cli/command-coverage --json > plan.json",
     "add module": "add module api --stack Go",
     "add decision": 'add decision "Use PostgreSQL" --instead-of MySQL',
     "add model": "add model JobFlow",
@@ -182,11 +207,14 @@ export function formatHelp(args: string[], columns: number, color: boolean): str
     "skill install": "skill install",
   };
   out.push("", heading("Examples:"));
-  for (const example of command
+  const samples = command
     ? [examples[command]]
     : group
       ? [examples["add module"], examples["add model"]]
-      : [examples["add model"], "check --walk", examples.map]) {
+      : [examples["add model"], "check --walk", examples.map];
+  if (command === "adopt") samples.push("adopt --plan plan.json", "adopt --plan plan.json --apply");
+  if (command === "distill") samples.unshift("distill --discover");
+  for (const example of samples) {
     const start = out.length;
     wrap("  $ agentdoc " + example, 4);
     out[start] = out[start]!.replace("$", paint("36", "$"));

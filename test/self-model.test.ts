@@ -10,6 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { makePlan } from "../src/adopt.ts";
+import { distill } from "../src/distill.ts";
+import { openRepo } from "../src/repo.ts";
 import { commands } from "../src/help.ts";
 import { addModel } from "../src/scaffold.ts";
 import { javaAvailable } from "../src/tlc.ts";
@@ -33,6 +36,11 @@ const cases: Record<string, string[]> = {
   walk: ["walk"],
   walkOver: ["walk"],
   map: ["map"],
+  distill: ["distill", "--json"],
+  discover: ["distill", "--discover"],
+  adopt: ["adopt", "traits.json"],
+  adoptApply: ["adopt", "--plan", "plan.json", "--apply"],
+  badCatalog: ["adopt", "invalid.json"],
   addModule: ["add", "module", "api", "--stack", "Go"],
   addDecision: ["add", "decision", "Test record"],
   addDoc: ["add", "doc", "web-settings"],
@@ -64,6 +72,18 @@ test("every advertised command has a model replay case", () => {
 function project(request: string) {
   if (request === "init") return tempDir();
   const dir = copyTree(FIXTURE);
+  if (request === "badCatalog") writeFileSync(join(dir, "invalid.json"), "{}");
+  if (request === "adopt" || request === "adoptApply") {
+    const ids = ["storage/single-writer"];
+    const catalog = distill(openRepo(process.cwd()), ids);
+    writeFileSync(join(dir, "traits.json"), JSON.stringify(catalog));
+    const plan = makePlan(openRepo(dir), catalog, ids, [
+      "resource=bookings",
+      "owner=backend",
+      "writer=writer",
+    ]);
+    writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
+  }
   if (request === "intake")
     writeFileSync(join(dir, "spec.txt"), "Bookings require confirmation.\n");
   if (request === "checkDocsError")

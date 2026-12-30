@@ -9,6 +9,7 @@ Each record states the context, the decision, the alternatives considered and th
 | D3 | Lean reads claims from claim fences | judging prose |
 | D4 | HTML docs are free-form and routed from markdown | a required HTML skeleton, or HTML rendered from markdown |
 | D5 | Check reachable states against documented handlers | a checklist of state names |
+| D6 | Transfer reviewed traits with local bindings | Copying source decisions and their evidence |
 
 ## D1. Structural checks stay
 
@@ -101,4 +102,20 @@ decision D5
   infer state_coverage(tlc)
   at src/tlc.ts "function checkModels"
   at src/flow.ts "function collectFlows"
+```
+
+## D6. Transfer reviewed traits with local bindings
+
+A source decision can mix a transferable rule with local choices. The booking fixture assigns one writer and separately selects a database. A recipient can keep the ownership rule and choose a different store.
+
+Discovery collects passages and evidence for review. A maintainer or coding agent writes a trait fence to specify applicability, costs, typed inputs and verification. Exporting a reviewed trait preserves its source. Copying the original decision would carry over local IDs, facts and paths that have no authority in the receiving project.
+
+Adoption binds the selected traits to local names and evidence, then checks proposed documents in memory. A plan records the target snapshot. Reapplying an unchanged transfer leaves the files alone. Changed bindings, imported content or adopted sections require review.
+
+```claim
+decision D6
+  infer transfer(local_bindings)
+  at src/trait.ts "function collectTraits"
+  at src/adopt.ts "function makePlan"
+  at src/adoption.ts "function renderAdoption"
 ```

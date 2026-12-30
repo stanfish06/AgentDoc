@@ -2,6 +2,7 @@
 
 export type Heading = { level: number; text: string; line: number };
 export type Span = { text: string; line: number };
+type Fence = { line: number; rows: Span[]; closed: boolean };
 
 export type Doc = {
   lines: string[];
@@ -12,7 +13,8 @@ export type Doc = {
   ticks: Span[];
   /** markdown link targets outside fences and inline code */
   links: Span[];
-  flows: { line: number; rows: Span[]; closed: boolean }[];
+  flows: Fence[];
+  traits: Fence[];
   mermaid: number;
 };
 
@@ -27,8 +29,9 @@ export function parseDoc(text: string): Doc {
   const headings: Heading[] = [];
   const ticks: Span[] = [];
   const links: Span[] = [];
-  const flows: Doc["flows"] = [];
-  let flow: Doc["flows"][number] | undefined;
+  const flows: Fence[] = [];
+  const traits: Fence[] = [];
+  let block: Fence | undefined;
   let open = "";
   let mermaid = 0;
   lines.forEach((line, i) => {
@@ -37,9 +40,10 @@ export function parseDoc(text: string): Doc {
       const marker = f[1] ?? "";
       if (!open) {
         open = marker;
-        if (f[2]?.trim() === "flow") {
-          flow = { line: i + 1, rows: [], closed: false };
-          flows.push(flow);
+        const tag = f[2]?.trim();
+        if (tag === "flow" || tag === "trait") {
+          block = { line: i + 1, rows: [], closed: false };
+          (tag === "flow" ? flows : traits).push(block);
         }
         if ((f[2] ?? "").trim().startsWith("mermaid")) mermaid++;
         fenced.push(true);
@@ -47,15 +51,15 @@ export function parseDoc(text: string): Doc {
       }
       // a closing fence uses the same character, at least as long, with no info string
       if (marker[0] === open[0] && marker.length >= open.length && !(f[2] ?? "").trim()) {
-        if (flow) flow.closed = true;
-        flow = undefined;
+        if (block) block.closed = true;
+        block = undefined;
         open = "";
         fenced.push(true);
         return;
       }
     }
     fenced.push(open !== "");
-    if (flow && line.trim()) flow.rows.push({ text: line.trim(), line: i + 1 });
+    if (block && line.trim()) block.rows.push({ text: line.trim(), line: i + 1 });
     if (open) return;
     const h = line.match(HEADING);
     if (h) headings.push({ level: (h[1] ?? "").length, text: h[2] ?? "", line: i + 1 });
@@ -64,7 +68,7 @@ export function parseDoc(text: string): Doc {
       links.push({ text: (m[1] ?? "").replace(/^<|>$/g, ""), line: i + 1 });
     }
   });
-  return { lines, fenced, headings, ticks, links, flows, mermaid };
+  return { lines, fenced, headings, ticks, links, flows, traits, mermaid };
 }
 
 /** Text outside fences and inline code, per line (1-based line numbers). */

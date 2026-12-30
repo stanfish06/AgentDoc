@@ -30,6 +30,7 @@ flowchart LR
 | npm install | with only Node on `PATH`, a valid claim passes and a contradiction returns a `forbid` finding with exit 1 |
 | Java unavailable | each invocation warns once on stderr, JSON stays parseable and `check` marks models unchecked while still evaluating claims |
 | TLA+ | `check` rejects pending states, accepts the three documented job states and reports a counterexample for a violated invariant |
+| trait transfer | a selected trait reaches the target only after preview and apply, a second application makes no changes and a conflicting writer blocks the first write |
 | missing premise | a `require` whose head is not derived is reported on the section fact |
 | entailment | a `conclude` that does not follow from the named decisions is reported |
 | no fence | a tree with no claim fence does not start the Lean checker |
@@ -37,7 +38,7 @@ flowchart LR
 
 ## Model replay
 
-[AgentDocCLI](models/AgentDocCLI.tla) models 32 command scenarios with and without Java. TLC explores 302 distinct states. For each of the 64 terminal outcomes, `test/self-model.test.ts` runs the real CLI against a disposable fixture and compares its exit code, Java warning and solver launches with the prediction. This covers the modeled scenarios, not every input or filesystem error.
+[AgentDocCLI](models/AgentDocCLI.tla) models 37 command scenarios with and without Java. TLC explores 348 distinct states. For each of the 74 terminal outcomes, `test/self-model.test.ts` runs the real CLI against a disposable fixture and compares its exit code, Java warning and solver launches with the prediction. This covers the modeled scenarios, not every input or filesystem error.
 
 Run `make check` from the checkout. To replay against an installed CLI after the build, run
 

@@ -1,6 +1,6 @@
 # src
 
-TypeScript CLI. Parses markdown and HTML docs, runs the structural rules, checks claims with Lean and runs TLC. Read `docs/architecture.md` (Structural checks, Formal surface, CLI state model) and records D1, D3 and D5 in `docs/design.md`. Before editing the HTML rules, read `docs/src-check-pipeline.html` (pipeline, html-rules) and record D4.
+TypeScript CLI. Parses markdown and HTML docs, runs the structural rules, checks claims with Lean and runs TLC. Read `docs/architecture.md` (Structural checks, Formal surface, Trait transfer, CLI state model) and records D1, D3, D5 and D6 in `docs/design.md`. Before editing the HTML rules, read `docs/src-check-pipeline.html` (pipeline, html-rules) and record D4.
 
 ## Layout
 
@@ -15,6 +15,9 @@ TypeScript CLI. Parses markdown and HTML docs, runs the structural rules, checks
 - `src/html.ts`: HTML ids, `data-ref` targets, links and `<code>` paths
 - `src/refs.ts`: paths, section citations, HTML citations, decision records
 - `src/walk.ts`: route token budget
+- `src/discover.ts`, `src/distill.ts`: candidates and reviewed catalogs
+- `src/trait.ts`: trait fences, schema, evidence and dependencies
+- `src/adopt.ts`, `src/adoption.ts`: plans, local rendering, verification and apply
 - `src/map.ts`: doc-to-code map and file coverage
 
 ## Rules

@@ -84,6 +84,18 @@ Keywords are `decision`, `section`, `depends`, `fact`, `given`, `infer`, `requir
 
 `at path` or `at path "text"` inside a decision or section points it at code. The path resolves like a backticked path in prose. Check reports `claim-at` when the path is missing or the file does not contain the text literally. A replaced decision's `at` lines are skipped. Lean never sees them, so a pointer adds no fact to the theory.
 
+## Trait transfer
+
+```claim
+section "Trait transfer"
+  depends D6
+  conclude transfer(local_bindings)
+  at src/distill.ts "function distill"
+  at src/discover.ts "function discover"
+```
+
+[Sharing traits](traits.md) describes the catalog, local bindings and review process. Candidate discovery reads source passages. Export validates authored traits and follows their dependencies. A plan embeds only selected traits and their prerequisites. The renderer builds local decisions and sections in memory. The normal check and walk run against those documents before apply. Source evidence and project tests remain separate from local solver results.
+
 ## CLI state model
 
 ```claim
@@ -111,6 +123,10 @@ handled CheckCoverage at src/tlc.ts "verify(work, wrapper)"
 skipped SkipTLC "Without Java, record tlc-unchecked and retain the document and Lean findings."
 handled Report at src/cli.ts "printFindings(findings)"
 handled CountTokens at src/walk.ts "function walk"
+handled Distill at src/distill.ts "function distill"
+handled Discover at src/discover.ts "function discover"
+handled Adopt at src/trait.ts "function decodeCatalog"
+handled AdoptApply at src/adopt.ts "function adopt"
 handled MapCode at src/map.ts "function docMap"
 handled AddModule at src/scaffold.ts "function addModule"
 handled AddDecision at src/scaffold.ts "function addDecision"

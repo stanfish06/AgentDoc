@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-import { readSync } from "node:fs";
+import { readFileSync, readSync, statSync } from "node:fs";
 import { basename, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import skill from "../skill/SKILL.md" with { type: "text" };
 import pkg from "../package.json";
+import { discover, formatCandidates } from "./discover.ts";
+import { distill, formatCatalog } from "./distill.ts";
+import { catalogSchema, decodeCatalog } from "./trait.ts";
+import { adopt, makePlan, previewChanges } from "./adopt.ts";
 import { printHelp } from "./help.ts";
 import { javaAvailable } from "./tlc.ts";
 import { checkReport, type Finding } from "./check.ts";
@@ -44,6 +48,12 @@ const { values: v, positionals: pos } = parseArgs({
     lang: { type: "string" },
     stack: { type: "string" },
     "instead-of": { type: "string" },
+    select: { type: "string", multiple: true },
+    bind: { type: "string", multiple: true },
+    discover: { type: "boolean" },
+    schema: { type: "boolean" },
+    plan: { type: "string" },
+    apply: { type: "boolean" },
     walk: { type: "boolean" },
     html: { type: "boolean" },
     json: { type: "boolean" },
@@ -142,7 +152,93 @@ function main(): number {
   if (v.help) return (printHelp(pos), 0);
   if (!cmd) return (printHelp([]), 1);
   const cwd = process.cwd();
+  const json = (data: unknown) => console.log(JSON.stringify(data, null, 2));
+  if ((v.apply || v.plan !== undefined || v.bind) && cmd !== "adopt")
+    throw new Error("--apply, --bind and --plan require adopt");
+  if ((v.schema || v.discover) && cmd !== "distill")
+    throw new Error("--schema and --discover require distill");
+  if (v.select && cmd !== "distill" && cmd !== "adopt")
+    throw new Error("--select requires distill or adopt");
   switch (cmd) {
+    case "distill": {
+      if (rest.length > 1 || (v.schema && v.discover) || ((v.schema || v.discover) && v.select))
+        throw new Error(
+          "usage: agentdoc distill [dir] [--discover | --schema | --select ID] [--json]",
+        );
+      if (v.schema) {
+        json(catalogSchema());
+        return 0;
+      }
+      const repo = openRepo(findRoot(resolve(rest[0] ?? v.dir ?? cwd)));
+      if (v.discover) {
+        const report = discover(repo);
+        if (v.json) json(report);
+        else console.log(formatCandidates(report));
+      } else {
+        const catalog = distill(repo, v.select ?? []);
+        if (v.json) json(catalog);
+        else console.log(formatCatalog(catalog));
+      }
+      return 0;
+    }
+    case "adopt": {
+      if (v.dir !== undefined && (!v.dir || !statSync(v.dir).isDirectory()))
+        throw new Error("--dir requires an existing project directory");
+      const read = (file: string): unknown => JSON.parse(readFileSync(resolve(file), "utf8"));
+      if (v.plan !== undefined) {
+        if (rest.length || v.select || v.bind)
+          throw new Error("use --plan without a catalog, --select or --bind");
+        const dir = resolve(v.dir ?? cwd);
+        const root = findRoot(dir);
+        if (v.apply && dir !== root)
+          throw new Error(
+            `refusing to apply to parent project ${root}. Run from its root or pass --dir with the exact project root`,
+          );
+        const result = adopt(openRepo(root), read(v.plan), !!v.apply, hasJava);
+        if (v.json) json({ root, ...result });
+        else console.log("Target " + root + "\n" + previewChanges(result));
+        return 0;
+      }
+      if (rest.length !== 1 || v.apply || (!v.select && v.bind))
+        throw new Error(
+          "usage: agentdoc adopt <catalog> [--select ID] [--json] or agentdoc adopt --plan FILE [--apply]",
+        );
+      const catalog = decodeCatalog(read(rest[0]!));
+      if (!v.select) {
+        if (v.json) json(catalog);
+        else {
+          console.log(`${catalog.source.repository}  ${catalog.traits.length} traits`);
+          for (const t of catalog.traits) {
+            const count = Object.keys(t.inputs).length;
+            console.log(`\n${t.id}@${t.version}  ${t.check.kind}  ${count} inputs`);
+            console.log("  " + t.rule);
+            if (t.requires.length) console.log("  Requires " + t.requires.join(", "));
+          }
+          if (catalog.traits.length)
+            console.log(
+              "\nSelect with --select ID --json > plan.json and fill the local bindings.",
+            );
+        }
+        return 0;
+      }
+      const repo = openRepo(findRoot(resolve(v.dir ?? cwd)));
+      const plan = makePlan(repo, catalog, v.select, v.bind ?? []);
+      if (v.json) json(plan);
+      else {
+        const missing = plan.selected.flatMap((item) =>
+          Object.entries(item.bindings)
+            .filter(([, value]) => !value)
+            .map(([key]) => item.id + ":" + key),
+        );
+        if (missing.length)
+          console.log("Supply " + missing.join(", ") + " via --bind or fill the plan from --json.");
+        else
+          console.log(
+            "Target " + repo.root + "\n" + previewChanges(adopt(repo, plan, false, hasJava)),
+          );
+      }
+      return 0;
+    }
     case "init": {
       const dir = resolve(v.dir ?? cwd);
       const name = v.name ?? ask("Product name", basename(dir));
