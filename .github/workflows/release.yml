@@ -218,6 +218,18 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REUSE_NATIVE: ${{ inputs.native_version }}
         run: node scripts/mirror.ts
+      - name: Verify GitHub package links
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for package in agentdoc{,-linux-x64,-linux-arm64,-darwin-x64,-darwin-arm64}; do
+            gh api "users/$GITHUB_REPOSITORY_OWNER/packages/npm/$package" |
+              jq -er --arg repo "$GITHUB_REPOSITORY" '
+                if .repository.full_name != $repo then error("Wrong repository for " + .name)
+                else "- [\(.name)](\(.html_url)) (\(.visibility))" end' |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: Install the CLI and native checker from GitHub Packages
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
