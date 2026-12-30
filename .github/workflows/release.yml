@@ -16,6 +16,10 @@ on:
         description: Test npm identity for every package without publishing
         type: boolean
         default: false
+      native_version:
+        description: Reuse published checkers only if all four match the tag byte for byte
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -79,6 +83,41 @@ jobs:
       - run: make pack
         env:
           ARTIFACT_DIR: artifacts
+      - name: Verify and reuse published checkers
+        if: inputs.native_version
+        shell: bash
+        env:
+          NATIVE_VERSION: ${{ inputs.native_version }}
+          ARTIFACT_DIR: artifacts
+        run: |
+          set -euo pipefail
+          [[ "$NATIVE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a stable native version" >&2; exit 1; }
+          work=$(mktemp -d)
+          platform=$(node -p 'process.platform + "-" + process.arch')
+          tar -xzf "$ARTIFACT_DIR/cli.tgz" -C "$work"
+          node - "$work/package/package.json" <<'JS'
+          const fs = require('node:fs')
+          const path = process.argv[2]
+          const pkg = JSON.parse(fs.readFileSync(path, 'utf8'))
+          const deps = pkg.optionalDependencies
+          const platforms = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64']
+          if (Object.keys(deps).length !== platforms.length) throw Error('Unexpected native dependency count')
+          for (const platform of platforms) {
+            const name = '@stanfish06/agentdoc-' + platform
+            if (deps[name] !== pkg.version) throw Error('Unexpected native pin for ' + name)
+            deps[name] = process.env.NATIVE_VERSION
+          }
+          fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n')
+          JS
+          cli=$(cd "$work/package" && npm pack --ignore-scripts --silent --pack-destination "$work")
+          npm install --prefix "$work/install" --include=optional --ignore-scripts --no-audit --no-fund "$work/$cli"
+          modules="$work/install/node_modules"
+          tar -xOzf "$ARTIFACT_DIR/$platform.tgz" package/agentdoc-check > "$work/built"
+          cmp "$work/built" "$modules/@stanfish06/agentdoc-$platform/agentdoc-check"
+          echo "Verified $platform@$NATIVE_VERSION against the tagged build"
+          "$modules/.bin/agentdoc" check --walk --json > "$work/check.json"
+          node -e 'const r=require(process.argv[1]); if (r.errors || r.warnings || !r.models?.some(m => m.status === "passed")) throw Error(JSON.stringify(r))' "$work/check.json"
+          cp "$work/$cli" "$ARTIFACT_DIR/cli.tgz"
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.os }}
@@ -105,6 +144,7 @@ jobs:
           pattern: packages-*
           path: artifacts
       - name: Publish the four native packages before the CLI
+        if: ${{ !inputs.native_version }}
         run: |
           for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
             test -f artifacts/*/"$platform.tgz"
@@ -112,4 +152,5 @@ jobs:
           for package in artifacts/*/{linux,darwin}-*.tgz; do
             npm publish "$package" --access public --loglevel=verbose
           done
-          npm publish artifacts/packages-ubuntu-latest/cli.tgz --access public --loglevel=verbose
+      - name: Publish the tested CLI
+        run: npm publish artifacts/packages-ubuntu-latest/cli.tgz --access public --loglevel=verbose
