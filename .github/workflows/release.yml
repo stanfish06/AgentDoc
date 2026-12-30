@@ -143,14 +143,40 @@ jobs:
         with:
           pattern: packages-*
           path: artifacts
-      - name: Publish the four native packages before the CLI
-        if: ${{ !inputs.native_version }}
+      - name: Publish missing packages, native checkers first
+        shell: bash
+        env:
+          NATIVE_VERSION: ${{ inputs.native_version }}
         run: |
-          for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
-            test -f artifacts/*/"$platform.tgz"
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          cli=artifacts/packages-ubuntu-latest/cli.tgz
+          test -f "$cli"
+          packages=()
+          if [[ -z "$NATIVE_VERSION" ]]; then
+            for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+              test -f artifacts/*/"$platform.tgz"
+              packages+=(artifacts/*/"$platform.tgz")
+            done
+          fi
+          # A retry can follow a partial publish. Check every package before uploading any.
+          pending=()
+          for package in "${packages[@]}" "$cli"; do
+            name=$(tar -xOzf "$package" package/package.json | node -pe 'JSON.parse(require("fs").readFileSync(0)).name')
+            versions=$(npm view "$name" versions --json --prefer-online)
+            exists=$(node -p '[].concat(JSON.parse(process.argv[1])).includes(process.argv[2])' "$versions" "$version")
+            if [[ "$exists" == false ]]; then
+              pending+=("$package")
+              echo "Pending $name@$version"
+              continue
+            fi
+            echo "Already published $name@$version"
+            if [[ "$package" != "$cli" ]]; then
+              expected=$(npm view "$name@$version" dist.integrity --prefer-online)
+              actual="sha512-$(openssl dgst -sha512 -binary "$package" | openssl base64 -A)"
+              [[ "$expected" == "$actual" ]] || { echo "Conflicting registry tarball for $name@$version" >&2; exit 1; }
+            fi
           done
-          for package in artifacts/*/{linux,darwin}-*.tgz; do
+          for package in "${pending[@]}"; do
             npm publish "$package" --access public --loglevel=verbose
           done
-      - name: Publish the tested CLI
-        run: npm publish artifacts/packages-ubuntu-latest/cli.tgz --access public --loglevel=verbose

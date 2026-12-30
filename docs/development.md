@@ -39,6 +39,8 @@ Before the first registry release, configure npm trusted publishing for `@stanfi
 
 `.github/workflows/ci.yml` tests the packages on all four platforms with Node 22 and 24. On a version tag, `.github/workflows/release.yml` builds and tests each pair, then publishes the native tarballs before the CLI. Publishing from the checkout root is disabled because that tarball contains only the build machine's checker.
 
+To finish a partial release, run the release workflow again with the same `tag`. It publishes missing versions in native-first order. A native version already on npm must match the rebuilt tarball's integrity digest. A published CLI keeps its original dependency pins.
+
 For a CLI-only release, run the release workflow manually with the existing `tag` and a published `native_version`. Each runner installs the CLI with that exact pin, compares the installed checker byte for byte with the tagged build and runs `agentdoc check --walk`. Only the CLI is published, and only after all four runners pass.
 
 ## Templates
