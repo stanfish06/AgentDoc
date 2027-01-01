@@ -3,6 +3,8 @@ import { basename, dirname, join } from "node:path";
 import { checkModels } from "./tlc.ts";
 import { collectTraits } from "./trait.ts";
 import { checkClaims } from "./claim.ts";
+import { collectAlgorithms } from "./algorithm.ts";
+import { checkAlgorithms } from "./callstack.ts";
 import { findRef } from "./html.ts";
 import { proseLines, type Span } from "./md.ts";
 import {
@@ -41,7 +43,7 @@ export function check(repo: Repo): Finding[] {
   return checkReport(repo).findings;
 }
 
-export function checkReport(repo: Repo, java?: boolean) {
+export function checkReport(repo: Repo, java?: boolean, options: { math?: boolean } = {}) {
   const out: Finding[] = [];
   const add = (
     file: string,
@@ -52,6 +54,7 @@ export function checkReport(repo: Repo, java?: boolean) {
   ) => out.push({ file, line, rule, severity, message });
   const { cfg } = repo;
   const md = repo.files.filter(isMarkdown);
+  const algorithms = collectAlgorithms(repo);
   const makeTargets = readMakeTargets(repo);
   const design = repo.exists(cfg.designDoc) ? repo.doc(cfg.designDoc) : undefined;
   const records = design ? decisionRecords(design) : new Map();
@@ -213,7 +216,7 @@ export function checkReport(repo: Repo, java?: boolean) {
   // from the docs folder's own AGENTS.md, directly or through other docs
   const routed = repo.files.filter((f) => isRoutedDoc(repo, f) && f !== `${cfg.docsDir}/AGENTS.md`);
   if (routed.length) {
-    const cites = docCites(repo);
+    const cites = [...docCites(repo), ...algorithms.cites];
     // a language mirror such as name.zh.md or name.pt-BR.md is reached when name.md is
     const LANG = /\.[a-z]{2,3}(-[A-Za-z]{2,4})?\.md$/;
     const mirrors = Map.groupBy(
@@ -277,13 +280,22 @@ export function checkReport(repo: Repo, java?: boolean) {
   collectTraits(repo, out);
   const claims = checkClaims(repo);
   out.push(...claims);
+  const checked = checkAlgorithms(repo, algorithms, options.math ?? false);
+  out.push(...checked.findings);
   const flowFindings: Finding[] = [];
   const models = checkModels(repo, flowFindings, java);
   out.push(...flowFindings);
   const findings = silence(repo, out).sort(
     (a, b) => a.file.localeCompare(b.file) || a.line - b.line,
   );
-  return { findings, models, claims, flowFindings };
+  return {
+    findings,
+    models,
+    claims,
+    flowFindings,
+    callstacks: checked.callstacks,
+    proofs: checked.proofs,
+  };
 }
 
 const IGNORE = /agentdoc-ignore(-file)?\s+([a-z][a-z-]*(?:\s*,\s*[a-z][a-z-]*)*)/g;

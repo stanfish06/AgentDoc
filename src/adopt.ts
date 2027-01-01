@@ -192,7 +192,11 @@ export function adopt(repo: Repo, input: unknown, apply: boolean, java: boolean)
   const docs = new Map([...proposed].map(([file, text]) => [file, parseDoc(text)]));
   const overlay: Repo = { ...repo, doc: (file) => docs.get(file) ?? repo.doc(file) };
   const { findings, flowFindings, claims } = checkReport(overlay, java);
-  const blocking = findings.filter((f) => f.severity === "error" && f.rule !== "todo");
+  // Adoption never runs project proof code. Report that omission alongside the
+  // project tests the recipient must run, but still block broken proof anchors.
+  const blocking = findings.filter(
+    (f) => f.severity === "error" && f.rule !== "todo" && f.rule !== "math-unchecked",
+  );
   // A silenced conflict or missing solver must not count as verification.
   const hasClaim = selected.some((t) => t.check.kind === "claim");
   const hasFlow = selected.some((t) => t.check.kind === "flow");

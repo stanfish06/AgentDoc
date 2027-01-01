@@ -1,0 +1,5 @@
+{
+  "name": "halving",
+  "pointers": [],
+  "rules": { "callstack-unchecked": "error", "math-unchecked": "error" }
+}

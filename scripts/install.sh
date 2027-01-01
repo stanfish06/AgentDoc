@@ -36,7 +36,8 @@ mkdir -p "$bin_dir"
 rm -f "$target"
 cat > "$target" <<EOF
 #!/bin/sh
-export AGENTDOC_LEAN_EXE="$PWD/.lake/build/bin/agentdoc-check"
+export AGENTDOC_LEAN_EXE="\${AGENTDOC_LEAN_EXE-$PWD/.lake/build/bin/agentdoc-check}"
+export PATH="\$PATH:\$HOME/.elan/bin"
 exec "$PWD/dist/agentdoc" "\$@"
 EOF
 chmod +x "$target"

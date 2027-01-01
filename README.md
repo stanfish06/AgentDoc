@@ -2,34 +2,29 @@
 
 [![npm](https://img.shields.io/npm/v/%40stanfish06%2Fagentdoc)](https://www.npmjs.com/package/@stanfish06/agentdoc)
 
-`agentdoc check` validates links to code and checks documentation claims with Lean. For TLA+ models, it uses TLC to find reachable states that lack a documented handler or skip reason.
+AgentDoc checks links from design decisions and architecture docs to source code. Lean verifies claims, call paths and mathematical proofs, while TLC finds reachable states without a documented handler or skip reason.
 
 ### Installation
 
-With Node.js 22+ on macOS or Linux (arm64 or x64), install [AgentDoc from npm](https://www.npmjs.com/package/@stanfish06/agentdoc).
+Install with Node.js 22+ on macOS or Linux (arm64 or x64).
 
 ```bash
-npm install -g @stanfish06/agentdoc@0.5.0
+npm install -g @stanfish06/agentdoc
 ```
 
-Version 0.5.0 bundles the Lean checker and TLC. Java 11+ is required for TLC. Without it, every invocation warns on stderr and model checks are marked unchecked. See [development](docs/development.md#install) to install from source.
+The package includes the Lean checker for claims and call stacks, plus TLC. TLC needs Java 11+. Proofs use your local Lean toolchain.
 
-### Quick start
+### Check a project
 
 ```bash
 agentdoc check --walk
 agentdoc map
-agentdoc add model JobFlow
 ```
 
-`add model` creates a TLA+ pair under `docs/models/` and adds pending states to the architecture doc. [Link each state to code or explain why it is skipped](docs/models.md). Run `agentdoc check` again to see whether every reachable state is covered.
-
-### Share project practices
-
-Run `agentdoc distill --discover` to review candidates. Use `agentdoc distill --json > traits.json` to export the reviewed traits. In a receiving project, `agentdoc adopt traits.json` lists available choices. [Preview a transfer and verify it locally](docs/traits.md).
+[Critical call stacks](docs/callstacks.md) link design decisions to architecture sections and JavaScript or TypeScript calls. In a trusted project, `agentdoc check --math` also compiles [anchored Lean proofs](docs/proofs.md) with the project's Lean environment and optional Mathlib.
 
 ### Guides
 
-- [CLI examples](docs/usage.md) cover scaffolding, JSON output and HTML references.
-- [AgentDoc’s own CLI model](docs/architecture.md#cli-state-model) links commands to their handlers.
-- [Development](docs/development.md) and [testing](docs/testing.md) cover building, packaging and replaying the model.
+- [CLI examples](docs/usage.md) and [sharing project practices](docs/traits.md)
+- [State coverage](docs/models.md) and [AgentDoc's own model](docs/architecture.md#cli-state-model)
+- [Development](docs/development.md) and [testing](docs/testing.md)

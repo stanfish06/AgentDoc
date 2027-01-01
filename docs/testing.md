@@ -15,7 +15,8 @@ flowchart LR
 
 | Layer | Tool | Covers | Command |
 | --- | --- | --- | --- |
-| docs | agentdoc, lake | links, records, claims, TLA+ coverage, route budget | `make docs` |
+| docs | agentdoc, lake | links, records, claims, call stacks, proofs, TLA+ coverage, route budget | `make docs` |
+| optional Mathlib | Lake, agentdoc | Mathlib theorem and a cross-file call | `make check-mathlib` |
 | unit | bun test | parser, Lean findings, scaffold, CLI | `bun test` |
 | types | tsc | `src/` and `test/` | `bun run typecheck` |
 | lint | oxlint | `src/` and `test/` | `bun run lint` |
@@ -33,24 +34,30 @@ flowchart LR
 | trait transfer | a selected trait reaches the target only after preview and apply, a second application makes no changes and a conflicting writer blocks the first write |
 | missing premise | a `require` whose head is not derived is reported on the section fact |
 | entailment | a `conclude` that does not follow from the named decisions is reported |
-| no fence | a tree with no claim fence does not start the Lean checker |
+| call stacks | a moved call fails at its frame, and routing around a required function through another helper fails the path constraint |
+| proofs | a helper used as an entry, a proof with an admitted step, or an incorrect theorem fails with a Markdown location |
+| no fence | a tree without claim, call stack or math fences starts neither Lean process |
 | HTML doc | a page no markdown doc routes to, and a citation of a target that is gone, are each reported |
+
+## Check this checkout
+
+Run `make docs` to verify [both call stacks](callstacks.md) and [both proofs](proofs.md). The kernel proof imports the compiled `AgentDoc.Kernel` module. The file coverage proof must point to the entry of the CodeCoverage stack. `test/algorithm.test.ts` exercises incorrect anchors, missing calls, bypasses and invalid proofs in isolated projects.
 
 ## Model replay
 
-[AgentDocCLI](models/AgentDocCLI.tla) models 37 command scenarios with and without Java. TLC explores 348 distinct states. For each of the 74 terminal outcomes, `test/self-model.test.ts` runs the real CLI against a disposable fixture and compares its exit code, Java warning and solver launches with the prediction. This covers the modeled scenarios, not every input or filesystem error.
+[AgentDocCLI](models/AgentDocCLI.tla) models 44 command scenarios with and without Java. TLC explores 504 distinct states. For each of the 88 terminal outcomes, `test/self-model.test.ts` runs the real CLI against a disposable fixture and compares its exit code, Java warning and launches of the claim, graph, proof and model checkers with the prediction. This covers the modeled scenarios, not every input or filesystem error.
 
 Run `make check` from the checkout. To replay against an installed CLI after the build, run
 
 ```bash
-AGENTDOC_TEST_CLI="$(command -v agentdoc)" bun test test/self-model.test.ts
+PATH="$HOME/.elan/bin:$PATH" AGENTDOC_TEST_CLI="$(command -v agentdoc)" bun test test/self-model.test.ts
 ```
 
 When adding a command, add a scenario and transition to the model, document its predicate in the [flow fence](architecture.md#cli-state-model) and provide a concrete invocation in the test. A missing disposition should fail `agentdoc check` with `flow-uncovered`. A missing test case should fail replay.
 
 ## Environment
 
-`make pack` needs Bun, Node 22 or later, npm, the pinned Lean toolchain and Java 11+. For all tests, `make check` needs Bun, Node, Java 11+ and Lean 4.37.1 on `PATH` via elan (`~/.elan/bin`). The docs target builds the Lean executable before `bun src/cli.ts check --walk`. Unit tests spawn that executable. Details are in `docs/development.md`.
+`make pack` needs Bun, Node 22 or later, npm, the pinned Lean toolchain and Java 11+. For all tests, `make check` needs Bun, Node, Java 11+ and Lean 4.37.1 on `PATH` via elan (`~/.elan/bin`). The docs target builds the Lean executable before `bun src/cli.ts check --walk --math`. Unit tests spawn that executable. Details are in `docs/development.md`.
 
 ## Rules
 

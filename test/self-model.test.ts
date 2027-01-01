@@ -29,6 +29,12 @@ const cases: Record<string, string[]> = {
   checkDocsError: ["check"],
   checkLean: ["check"],
   checkConflict: ["check"],
+  checkStack: ["check"],
+  checkBadEdge: ["check"],
+  checkProof: ["check", "--math"],
+  checkBadProof: ["check", "--math"],
+  checkUntrusted: ["check"],
+  checkCombined: ["check", "--math"],
   checkModels: ["check", "--walk"],
   checkViolation: ["check"],
   checkGap: ["check"],
@@ -44,6 +50,7 @@ const cases: Record<string, string[]> = {
   addModule: ["add", "module", "api", "--stack", "Go"],
   addDecision: ["add", "decision", "Test record"],
   addDoc: ["add", "doc", "web-settings"],
+  addCallstacks: ["add", "doc", "callstacks"],
   addHtml: ["add", "doc", "web-settings", "--html"],
   addModel: ["add", "model", "Booking"],
   read: ["read", "docs/architecture.md#storage"],
@@ -90,12 +97,57 @@ function project(request: string) {
     appendFileSync(join(dir, "AGENTS.md"), "\n[Missing](missing.md)\n");
   if (request.endsWith("Over"))
     replaceIn(dir, "agentdoc.json", '"name": "mini"', '"name": "mini", "walkMaxTokens": 1');
-  if (["checkLean", "checkConflict", "checkModels"].includes(request)) {
+  if (["checkLean", "checkConflict", "checkModels", "checkCombined"].includes(request)) {
     const conflict = request === "checkConflict" ? "  forbid store(postgres)\n" : "";
     appendFileSync(
       join(dir, "docs/design.md"),
       "\n```claim\ndecision D2\n  infer store(postgres)\n" + conflict + "```\n",
     );
+  }
+  const stack = ["checkStack", "checkBadEdge", "checkCombined"].includes(request);
+  const proof = ["checkProof", "checkBadProof", "checkUntrusted", "checkCombined"].includes(
+    request,
+  );
+  if (stack || proof) {
+    const source = "web/src/book.ts";
+    writeFileSync(
+      join(dir, source),
+      "function book() { return " +
+        (request === "checkBadEdge" ? "1" : "reserve()") +
+        "; }\nfunction reserve() { return 1; }\n",
+    );
+    const arch = join(dir, "docs/architecture.md");
+    if (stack)
+      appendFileSync(
+        arch,
+        [
+          "",
+          "```callstack",
+          "stack Booking",
+          "  architecture architecture.md#flows",
+          `  entry ${source} "book"`,
+          `    call ${source} "reserve"`,
+          "```",
+          "",
+        ].join("\n"),
+      );
+    if (proof) {
+      copyFileSync("lean-toolchain", join(dir, "lean-toolchain"));
+      appendFileSync(
+        arch,
+        [
+          "",
+          "```lean math",
+          "algorithm ReservationCount",
+          `  at ${source} "book"`,
+          ...(stack ? ["  callstack Booking"] : []),
+          "",
+          `theorem count : 1 = ${request === "checkBadProof" ? "0" : "1"} := by rfl`,
+          "```",
+          "",
+        ].join("\n"),
+      );
+    }
   }
   if (["checkModels", "checkViolation", "checkGap"].includes(request)) {
     addModel(dir, "Booking");
@@ -171,7 +223,19 @@ test.skipIf(!javaAvailable())(
       '#!/bin/sh\nif [ "$1" = "-version" ]; then [ "$JAVA_OK" = TRUE ] || exit 1; else : > "$CASE_DIR/tlc-started"; fi\nexec "$REAL_JAVA" "$@"\n',
       { mode: 0o755 },
     );
-    writeFileSync(join(bin, "lean"), '#!/bin/sh\n: > lean-started\nexec "$REAL_LEAN" "$@"\n', {
+    writeFileSync(
+      join(bin, "checker"),
+      `#!/bin/sh
+input=$(/bin/cat)
+case "$input" in
+  '{"callstack":'*) : > graph-started ;;
+  *) : > lean-started ;;
+esac
+printf '%s' "$input" | "$REAL_CHECKER" "$@"
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(join(bin, "lean"), '#!/bin/sh\n: > math-started\nexec "$REAL_LEAN" "$@"\n', {
       mode: 0o755,
     });
     for (const [key, state] of terminal) {
@@ -185,8 +249,9 @@ test.skipIf(!javaAvailable())(
           ...process.env,
           PATH: bin,
           CASE_DIR: cwd,
-          AGENTDOC_LEAN_EXE: join(bin, "lean"),
-          REAL_LEAN: resolve(".lake/build/bin/agentdoc-check"),
+          AGENTDOC_LEAN_EXE: join(bin, "checker"),
+          REAL_CHECKER: resolve(".lake/build/bin/agentdoc-check"),
+          REAL_LEAN: Bun.which("lean")!,
           REAL_JAVA: Bun.which("java")!,
           JAVA_OK: state.java,
         },
@@ -196,6 +261,8 @@ test.skipIf(!javaAvailable())(
         state.warned === "TRUE" ? 1 : 0,
       );
       expect(existsSync(join(cwd, "lean-started")), key).toBe(state.lean === "TRUE");
+      expect(existsSync(join(cwd, "graph-started")), key).toBe(state.graph === "TRUE");
+      expect(existsSync(join(cwd, "math-started")), key).toBe(state.math === "TRUE");
       expect(existsSync(join(cwd, "tlc-started")), key).toBe(state.tlc === "TRUE");
     }
     console.log(

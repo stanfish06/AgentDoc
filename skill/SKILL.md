@@ -1,6 +1,6 @@
 ---
 name: agentdoc
-description: Keeps this repo's agent docs in the agentdoc layout (root and module AGENTS.md, docs/architecture.md, decision records in docs/design.md, docs/testing.md). Use when adding a module, recording or changing a design decision, adding a doc or TLA+ model, taking in a new spec or PRD, editing any AGENTS.md or file under docs/, and before committing doc changes.
+description: Keeps agent docs in the agentdoc layout. Use when adding modules, decisions, call stacks, Lean proofs or TLA+ models, taking in a spec or PRD, editing AGENTS.md or docs, and before committing doc changes.
 ---
 
 # agentdoc
@@ -47,9 +47,36 @@ skipped Done "The worker has released the lock."
 
 Use named state predicates from the module. Each handler must point to an existing file and any quoted text must occur in it. Run `agentdoc check` with Java 11+ and follow any uncovered trace. A skipped state still participates in invariant checks. An unchecked model needs a Java runtime before coverage can be verified. Use `agentdoc map` to review handlers and reasons.
 
+## Critical call stacks and proofs
+
+Run `agentdoc add doc callstacks`. Link the page from the relevant architecture section. Replace the example with a `callstack` fence. Give each caller its direct callees, indented two spaces further. Use the declaration name in its source file.
+
+```text
+stack Batch
+  depends D1
+  architecture architecture.md#flows
+  entry src/batch.ts "batch"
+    call src/size.ts "half"
+      call src/size.ts "divide"
+  require batch -> divide via half
+  forbid divide -> batch
+```
+
+Run `agentdoc check` to check anchors and statically resolved JavaScript and TypeScript calls. Other languages report unchecked edges. Use one `lean math` fence per algorithm. Anchor to the entry even if a helper implements the arithmetic.
+
+```text
+algorithm BatchSize
+  at src/batch.ts "batch"
+  callstack Batch
+
+  theorem bound (n : Nat) : n / 2 ≤ n := by omega
+```
+
+Keep live fences in the primary language. Build local Lean imports first. Run `agentdoc check --math` only after reviewing the project and proof code. It executes Lean in the project's environment, including Mathlib if configured. Check both `proofs` and `callstacks` in the JSON report. An anchor alone cannot establish that a non-Lean implementation satisfies a theorem.
+
 ## Claim fences
 
-Lean reads only claim fences. Prose around it is not judged. Put fences in decision records and in the architecture sections they support. Do not put a claim fence in this skill or in a template.
+The Horn checker reads claim fences. Put them in decision records and in the architecture sections they support. Keep examples in this skill and in templates inside `text` fences.
 
 ```text
 fun install(agent, path) -> method

@@ -2,7 +2,7 @@
 
 export type Heading = { level: number; text: string; line: number };
 export type Span = { text: string; line: number };
-type Fence = { line: number; rows: Span[]; closed: boolean };
+export type Fence = { line: number; rows: Span[]; closed: boolean; info: string };
 
 export type Doc = {
   lines: string[];
@@ -15,6 +15,8 @@ export type Doc = {
   links: Span[];
   flows: Fence[];
   traits: Fence[];
+  math: Fence[];
+  callstacks: Fence[];
   mermaid: number;
 };
 
@@ -31,7 +33,10 @@ export function parseDoc(text: string): Doc {
   const links: Span[] = [];
   const flows: Fence[] = [];
   const traits: Fence[] = [];
+  const math: Fence[] = [];
+  const callstacks: Fence[] = [];
   let block: Fence | undefined;
+  let preserve = false;
   let open = "";
   let mermaid = 0;
   lines.forEach((line, i) => {
@@ -40,10 +45,12 @@ export function parseDoc(text: string): Doc {
       const marker = f[1] ?? "";
       if (!open) {
         open = marker;
-        const tag = f[2]?.trim();
-        if (tag === "flow" || tag === "trait") {
-          block = { line: i + 1, rows: [], closed: false };
-          (tag === "flow" ? flows : traits).push(block);
+        const info = f[2]?.trim() ?? "";
+        const tag = info === "lean math" ? "math" : info;
+        if (tag === "flow" || tag === "trait" || tag === "math" || tag === "callstack") {
+          block = { line: i + 1, rows: [], closed: false, info };
+          preserve = tag === "math" || tag === "callstack";
+          ({ flow: flows, trait: traits, math, callstack: callstacks })[tag].push(block);
         }
         if ((f[2] ?? "").trim().startsWith("mermaid")) mermaid++;
         fenced.push(true);
@@ -59,7 +66,9 @@ export function parseDoc(text: string): Doc {
       }
     }
     fenced.push(open !== "");
-    if (block && line.trim()) block.rows.push({ text: line.trim(), line: i + 1 });
+    // Lean diagnostics and nested calls depend on the original lines and indentation.
+    if (block && (preserve || line.trim()))
+      block.rows.push({ text: preserve ? line.replace(/\r$/, "") : line.trim(), line: i + 1 });
     if (open) return;
     const h = line.match(HEADING);
     if (h) headings.push({ level: (h[1] ?? "").length, text: h[2] ?? "", line: i + 1 });
@@ -68,7 +77,25 @@ export function parseDoc(text: string): Doc {
       links.push({ text: (m[1] ?? "").replace(/^<|>$/g, ""), line: i + 1 });
     }
   });
-  return { lines, fenced, headings, ticks, links, flows, traits, mermaid };
+  // GitHub renders bare math fences as equations. Only an algorithm header opts
+  // them into proof checking. Explicit Lean blocks always get syntax diagnostics.
+  const proofs = math.filter(
+    (fence) =>
+      fence.info === "lean math" ||
+      /^algorithm(?:\s|$)/.test(fence.rows.find((r) => r.text.trim())?.text.trim() ?? ""),
+  );
+  return {
+    lines,
+    fenced,
+    headings,
+    ticks,
+    links,
+    flows,
+    traits,
+    math: proofs,
+    callstacks,
+    mermaid,
+  };
 }
 
 /** Text outside fences and inline code, per line (1-based line numbers). */

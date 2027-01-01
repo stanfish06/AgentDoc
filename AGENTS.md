@@ -1,13 +1,13 @@
 # agentdoc
 
-CLI that checks doc structure, Lean claims and TLA+ state coverage. It never calls an LLM. Read `docs/architecture.md` (Layout and Claims) and records D1 to D5 in `docs/design.md`.
+CLI that checks doc structure, claims, call stacks, Lean proofs and TLA+ state coverage. It never calls an LLM. Read `docs/architecture.md` (Layout, Claims, Verification stages) and records D1 to D8 in `docs/design.md`.
 
 ## Modules
 
 Read a module's `AGENTS.md` before editing in it.
 
-- `src/`: TypeScript, bun. Parses docs and claim fences.
-- `AgentDoc/`: Lean 4. Decides the claim theory.
+- `src/`: TypeScript, Bun. Parses docs, extracts calls and runs the checkers.
+- `AgentDoc/`: Lean 4. Decides the claim theory and checks call graphs.
 
 ## Tasks
 

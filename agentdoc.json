@@ -16,6 +16,7 @@
     "build",
     "target",
     ".git",
+    ".lake",
     ".venv",
     "golden",
     "fixtures"

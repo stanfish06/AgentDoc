@@ -26,6 +26,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: bun install --frozen-lockfile
       - run: make check
+      - run: make check-mathlib
 
   # Build and run the host tarball and matching npm packages on each platform.
   pack:

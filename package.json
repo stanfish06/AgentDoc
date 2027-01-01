@@ -1,6 +1,6 @@
 {
   "name": "@stanfish06/agentdoc",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Check documentation links, decisions, call stacks, Lean proofs and TLA+ state coverage",
   "license": "MIT",
   "type": "module",

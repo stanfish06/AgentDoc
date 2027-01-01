@@ -55,6 +55,7 @@ const { values: v, positionals: pos } = parseArgs({
     plan: { type: "string" },
     apply: { type: "boolean" },
     walk: { type: "boolean" },
+    math: { type: "boolean" },
     html: { type: "boolean" },
     json: { type: "boolean" },
     yes: { type: "boolean", short: "y" },
@@ -153,6 +154,7 @@ function main(): number {
   if (!cmd) return (printHelp([]), 1);
   const cwd = process.cwd();
   const json = (data: unknown) => console.log(JSON.stringify(data, null, 2));
+  if (v.math && cmd !== "check") throw new Error("--math requires check");
   if ((v.apply || v.plan !== undefined || v.bind) && cmd !== "adopt")
     throw new Error("--apply, --bind and --plan require adopt");
   if ((v.schema || v.discover) && cmd !== "distill")
@@ -257,8 +259,10 @@ function main(): number {
     case "check": {
       const dir = resolve(rest[0] ?? v.dir ?? cwd);
       const repo = openRepo(findRoot(dir), v.lang ? { langs: v.lang.split(",") } : {});
-      const { findings, models } = checkReport(repo, hasJava);
+      const { findings, models, callstacks, proofs } = checkReport(repo, hasJava, { math: v.math });
       if (!v.json) {
+        for (const item of callstacks) console.log(`stack  ${item.name}  ${item.status}`);
+        for (const item of proofs) console.log(`math   ${item.name}  ${item.status}`);
         for (const model of models) {
           const count = model.states === undefined ? "" : ` (${model.states} distinct states)`;
           console.log(`tlc    ${model.file}  ${model.status}${count}`);
@@ -276,6 +280,8 @@ function main(): number {
         errors,
         warnings: findings.length - errors,
         findings,
+        ...(callstacks.length ? { callstacks } : {}),
+        ...(proofs.length ? { proofs } : {}),
         ...(models.length ? { models } : {}),
         ...walked,
       };

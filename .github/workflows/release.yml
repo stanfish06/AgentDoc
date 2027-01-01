@@ -119,7 +119,7 @@ jobs:
           tar -xOzf "$ARTIFACT_DIR/$platform.tgz" package/agentdoc-check > "$work/built"
           cmp "$work/built" "$modules/@stanfish06/agentdoc-$platform/agentdoc-check"
           echo "Verified $platform@$NATIVE_VERSION against the tagged build"
-          "$modules/.bin/agentdoc" check --walk --json > "$work/check.json"
+          "$modules/.bin/agentdoc" check --walk --math --json > "$work/check.json"
           node -e 'const r=require(process.argv[1]); if (r.errors || r.warnings || !r.models?.some(m => m.status === "passed")) throw Error(JSON.stringify(r))' "$work/check.json"
           cp "$work/$cli" "$ARTIFACT_DIR/cli.tgz"
       - uses: actions/upload-artifact@v4

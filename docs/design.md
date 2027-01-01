@@ -10,6 +10,8 @@ Each record states the context, the decision, the alternatives considered and th
 | D4 | HTML docs are free-form and routed from markdown | a required HTML skeleton, or HTML rendered from markdown |
 | D5 | Check reachable states against documented handlers | a checklist of state names |
 | D6 | Transfer reviewed traits with local bindings | Copying source decisions and their evidence |
+| D7 | Verify critical call stacks against source | matching function names alone |
+| D8 | Check anchored Lean proofs in a project environment | bundling Mathlib with the claim checker |
 
 ## D1. Structural checks stay
 
@@ -21,7 +23,7 @@ Alternatives:
 
 - dropping the v1 layout rules: a Horn clause does not say whether a link resolves or an `AGENTS.md` is over 60 lines.
 
-Consequences: `agentdoc check` still reports the structural rules. A tree with no claim fence does not start the Lean checker.
+`agentdoc check` still reports the structural rules. D7 also uses the bundled checker for call stacks. A tree with neither claims nor call stacks skips that executable.
 
 ```claim
 decision D1
@@ -54,7 +56,7 @@ decision D2
 
 Context: two readers can take the same paragraph two ways. A checker cannot see that disagreement unless the claim is written as clauses.
 
-Decision: Lean receives clauses from fences whose first info token is `claim`. Record D5 adds a separate input for state coverage. Prose, including this paragraph, is not judged. `AGENTS.md` stays a router. Decision records and architecture sections carry the fences.
+Lean receives Horn clauses from fences whose first info token is `claim`. D5, D7 and D8 add separate inputs for state coverage, call stacks and proofs. Prose, including this paragraph, is not judged. `AGENTS.md` stays a router. Decision records and architecture sections carry the claims.
 
 Alternatives:
 
@@ -118,4 +120,33 @@ decision D6
   at src/trait.ts "function collectTraits"
   at src/adopt.ts "function makePlan"
   at src/adoption.ts "function renderAdoption"
+```
+
+## D7. Verify critical call stacks against source
+
+A function can survive a refactor that removes the only call to it. An anchor would still resolve. AgentDoc extracts calls independently with the TypeScript compiler, then passes the graph and the documented path to Lean. The graph includes calls through helpers omitted from the document.
+
+Lean checks direct calls and reachability. To check a required intermediate, it first confirms that a path exists, removes the intermediate and tests for a surviving path. A stack in an unsupported language retains its anchor checks and reports its graph as unchecked.
+
+```claim
+decision D7
+  infer call_graph(source)
+  at src/source.ts "function sourceGraph"
+  at AgentDoc/Callstack.lean "theorem reachable_iff"
+  at AgentDoc/Callstack.lean "theorem required_iff"
+  at AgentDoc/Check.lean "def stackIssues"
+```
+
+## D8. Check anchored Lean proofs in a project environment
+
+Mathematical algorithms need the project's definitions, tactics and library versions. Each `lean math` fence identifies the algorithm's entry function. A linked stack must start there even when other files implement the steps.
+
+`check --math` compiles each block in the project's Lean environment. This keeps Mathlib optional for the bundled checker and requires explicit trust before executing proof code. Plain checks and adoption previews still validate the references.
+
+```claim
+decision D8
+  infer proofs(project_lean)
+  at src/math.ts "function checkMath"
+  at src/algorithm.ts "function collectAlgorithms"
+  at src/callstack.ts "function checkAlgorithms"
 ```

@@ -4,12 +4,19 @@ import { statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { collectFlows } from "./flow.ts";
 import { parseClaims } from "./claim.ts";
+import { collectAlgorithms } from "./algorithm.ts";
 import { type Doc } from "./md.ts";
 import { decisionRecords, docCites, linkTarget, pathLike, resolvePath } from "./refs.ts";
 import { isHtmlDoc, isMarkdown, type Repo } from "./repo.ts";
 
 export type PointerKind = "at" | "path" | "link";
-export type Target = { path: string; dir: boolean; kind: PointerKind; line: number };
+export type Target = {
+  path: string;
+  dir: boolean;
+  kind: PointerKind;
+  line: number;
+  symbol?: string;
+};
 /** A decision, a doc section or an AGENTS.md, with the code it points at. */
 export type Item = {
   owner: string;
@@ -97,7 +104,8 @@ function collectItems(repo: Repo): Item[] {
   const add = (o: Owner, t: Target) => {
     let it = items.get(o.owner);
     if (!it) items.set(o.owner, (it = { ...o, targets: [] }));
-    if (!it.targets.some((o) => o.path === t.path && o.kind === t.kind)) it.targets.push(t);
+    if (!it.targets.some((o) => o.path === t.path && o.kind === t.kind && o.symbol === t.symbol))
+      it.targets.push(t);
   };
   for (const file of repo.files.filter(isMarkdown)) {
     const doc = repo.doc(file);
@@ -124,6 +132,24 @@ function collectItems(repo: Repo): Item[] {
           ? sectionOwner(repo, a.file, a.section, a.line)
           : { owner: a.file, file: a.file, line: 1 };
       add(o, { ...r, kind: "at", line: a.line });
+    }
+  }
+  const { stacks, proofs } = collectAlgorithms(repo);
+  for (const block of [...stacks, ...proofs]) {
+    const { file, line, kind, name } = block;
+    for (const frame of block.frames) {
+      if (!repo.files.includes(frame.path) || isMarkdown(frame.path) || isHtmlDoc(repo, frame.path))
+        continue;
+      add(
+        { owner: `${kind} ${name}`, file, line },
+        {
+          path: frame.path,
+          line: frame.line,
+          kind: "at",
+          dir: false,
+          symbol: frame.selector,
+        },
+      );
     }
   }
   for (const [model, flow] of collectFlows(repo, [])) {
@@ -241,7 +267,9 @@ export function formatMap(map: DocMap, color: boolean): string {
     out.push(`  ${bold(it.owner)}  ${dim(`${it.file}:${it.line}`)}`);
     if (it.skipReason) out.push(`    skipped  ${it.skipReason}`);
     for (const t of it.targets)
-      out.push(`    ${dim(t.kind.padEnd(4))}  ${t.path}${t.dir ? "/" : ""}`);
+      out.push(
+        `    ${dim(t.kind.padEnd(4))}  ${t.path}${t.dir ? "/" : ""}${t.symbol ? "  " + t.symbol : ""}`,
+      );
   }
   if (map.refs.length) {
     out.push("", bold("HTML references"), "");

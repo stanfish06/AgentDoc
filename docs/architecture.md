@@ -10,6 +10,21 @@ How the parts of agentdoc fit together. The reasons are records in `docs/design.
 
 `skip` in `agentdoc.json` replaces the default directory list, so this repo repeats that list and adds `golden` and `fixtures`. `test/golden/` is `init` output and still contains unfilled markers. `test/fixtures/` is a separate tree; its relative `docs/` citations would otherwise resolve to this file.
 
+## Verification stages
+
+```claim
+section "Verification stages"
+  depends D7
+  depends D8
+  conclude call_graph(source)
+  conclude proofs(project_lean)
+  at src/check.ts "function checkReport"
+```
+
+[Critical call stacks](callstacks.md) trace the checks through the CLI modules. `src/algorithm.ts` reads the anchors and citations for check and map. `src/source.ts` follows local JavaScript and TypeScript calls. `src/callstack.ts` sends the edges and the documented constraints to `AgentDoc/Callstack.lean` through the bundled checker.
+
+[Algorithm proofs](proofs.md) use a separate Lean process. `src/math.ts` checks the declarations made in each block and the axioms its theorems use. The CLI reports proofs and call stacks separately from claim and model findings.
+
 ## Structural checks
 
 ```claim
@@ -62,7 +77,7 @@ section "Formal surface"
   at src/claim.ts "unclosed claim fence"
 ```
 
-The info string's first token must be `claim`. A fence tagged `claiming` is prose. An unclosed claim fence is a syntax error and its body is not part of the theory.
+A Horn statement belongs in a fence whose first token is `claim`. A fence tagged `claiming` is prose. An unclosed claim fence is a syntax error and its body is excluded from the theory. Use the exact tags `callstack` for critical paths and `lean math` for Lean proofs.
 
 ## Claims
 
@@ -107,7 +122,7 @@ section "CLI state model"
 
 See [Documenting reachable states](models.md) for the fence syntax and how to read a counterexample.
 
-[AgentDocCLI](models/AgentDocCLI.tla) and [its configuration](models/AgentDocCLI.cfg) model one invocation. The input is a command scenario and whether Java is usable. Checks proceed through document validation, optional Lean evaluation, model verification, state coverage and reporting. The model assumes each operation returns and that the process can advance. TLC checks termination under weak fairness, backend selection, warnings and exit codes.
+[AgentDocCLI](models/AgentDocCLI.tla) and [its configuration](models/AgentDocCLI.cfg) model one invocation. The input is a command scenario and whether Java is usable. The model tracks claim checks, call graph checks, trusted proofs and TLC launches separately. It assumes each operation returns and that the process can advance. TLC checks termination under weak fairness, backend selection, warnings and exit codes.
 
 ```flow
 model AgentDocCLI
@@ -117,7 +132,12 @@ handled ShowHelp at src/cli.ts "printHelp(pos)"
 handled Scaffold at src/scaffold.ts "function init"
 handled CheckDocs at src/check.ts "function checkReport"
 handled RunLean at src/claim.ts "function runLean"
-handled AfterClaims at src/check.ts "checkModels(repo"
+handled AfterClaims at src/check.ts "checkAlgorithms(repo"
+handled RunGraph at src/callstack.ts "function checkStack"
+handled AfterStacks at src/callstack.ts "checkMath(repo"
+handled RunProof at src/math.ts "spawnSync("
+skipped SkipProof "Without --math, validate anchors and report math-unchecked."
+handled AfterProofs at src/check.ts "checkModels(repo"
 handled RunTLC at src/tlc.ts "verify(work, name)"
 handled CheckCoverage at src/tlc.ts "verify(work, wrapper)"
 skipped SkipTLC "Without Java, record tlc-unchecked and retain the document and Lean findings."

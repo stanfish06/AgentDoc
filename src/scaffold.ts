@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import architectureTpl from "../templates/architecture.md" with { type: "text" };
+import callstacksTpl from "../templates/callstacks.md" with { type: "text" };
 import decisionTpl from "../templates/decision.md" with { type: "text" };
 import conflictsTpl from "../templates/design-conflicts.md" with { type: "text" };
 import designTpl from "../templates/design.md" with { type: "text" };
@@ -320,6 +321,14 @@ export function index(root: string, insteadOf: Record<number, string> = {}): Res
 export function addDoc(root: string, name: string, html = false): Result {
   const r = result();
   const cfg = loadConfig(root);
+  if (name === "callstacks" && !html) {
+    const rel = `${cfg.docsDir}/callstacks.md`;
+    writeDoc(root, rel, render(callstacksTpl, {}), cfg.langs, r);
+    r.notes.push(
+      `link ${rel} from the architecture doc and replace the example with a callstack fence`,
+    );
+    return r;
+  }
   if (!/^[a-z0-9]+(-[a-z0-9]+)+$/.test(name))
     throw new Error("name must be kebab-case <module>-<topic>, such as backend-auth");
   const prefixes = new Set([

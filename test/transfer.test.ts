@@ -25,6 +25,38 @@ const bindings = ["writer=writer", "resource=inventory", "owner=stock_service"];
 const catalog = distill(openRepo(source), [id]);
 const read = (dir: string, file: string) => readFileSync(join(dir, file), "utf8");
 
+test("adoption reports deferred math, never executes proofs and blocks stale entries", () => {
+  const dir = copyTree(FIXTURE);
+  replaceIn(
+    dir,
+    "agentdoc.json",
+    '"name": "mini"',
+    '"name": "mini", "rules":{"math-unchecked":"error"}',
+  );
+  const entry = "web/src/routes/index.tsx";
+  writeFileSync(join(dir, entry), "export function count() { return 1; }");
+  appendFileSync(
+    join(dir, "docs/architecture.md"),
+    [
+      "",
+      "~~~math",
+      "algorithm Count",
+      `  at ${entry} "count"`,
+      "",
+      '  #eval IO.FS.writeFile "ran" "yes"',
+      "  theorem unit : 1 = 1 := rfl",
+      "~~~",
+      "",
+    ].join("\n"),
+  );
+  const plan = makePlan(openRepo(dir), catalog, [id], bindings);
+  expect(adopt(openRepo(dir), plan, false, true).warnings.join("\n")).toContain("check --math");
+  expect(adopt(openRepo(dir), plan, true, true).applied).toBe(true);
+  expect(existsSync(join(dir, "ran"))).toBe(false);
+  replaceIn(dir, entry, "count", "renamed");
+  expect(() => adopt(openRepo(dir), plan, false, true)).toThrow("math-at");
+});
+
 test("the real catalog transfers only selected rules through the CLI and preserves local decisions", () => {
   const dir = copyTree(FIXTURE);
   const exported = cli(source, "distill", "--json");

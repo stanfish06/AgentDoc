@@ -62,6 +62,7 @@ export const DEFAULTS = {
     "build",
     "target",
     ".git",
+    ".lake",
     ".venv",
   ],
   pointers: ["CLAUDE.md"],

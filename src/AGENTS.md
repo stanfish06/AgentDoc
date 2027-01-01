@@ -1,6 +1,6 @@
 # src
 
-TypeScript CLI. Parses markdown and HTML docs, runs the structural rules, checks claims with Lean and runs TLC. Read `docs/architecture.md` (Structural checks, Formal surface, Trait transfer, CLI state model) and records D1, D3, D5 and D6 in `docs/design.md`. Before editing the HTML rules, read `docs/src-check-pipeline.html` (pipeline, html-rules) and record D4.
+TypeScript CLI. Read `docs/architecture.md` (Structural checks, Formal surface, Trait transfer, CLI state model, Verification stages) and records D1, D3 and D5 to D8 in `docs/design.md`. Before editing the HTML rules, read `docs/src-check-pipeline.html` (pipeline, html-rules) and record D4.
 
 ## Layout
 
@@ -10,6 +10,9 @@ TypeScript CLI. Parses markdown and HTML docs, runs the structural rules, checks
 - `src/flow.ts`: state predicates, handler pointers and skip reasons
 - `src/tlc.ts`: Java detection, model discovery and TLC runs
 - `src/claim.ts`: fence parser, `at` code pointers and the Lean process
+- `src/algorithm.ts`: call stack and math fences, design and architecture links
+- `src/source.ts`, `src/callstack.ts`: source graph, anchors and Lean path checks
+- `src/math.ts`: trusted proof execution, declaration checks and source diagnostics
 - `src/scaffold.ts`: init, add, intake, index
 - `src/md.ts`: markdown headings, links, code spans and fences
 - `src/html.ts`: HTML ids, `data-ref` targets, links and `<code>` paths
@@ -23,6 +26,6 @@ TypeScript CLI. Parses markdown and HTML docs, runs the structural rules, checks
 ## Rules
 
 - When a route changes, update `docs/models/AgentDocCLI.tla`, the architecture flow and `test/self-model.test.ts` together.
-- The v1 structural rules stay (D1). A tree with no claim fence does not start the Lean checker.
+- The v1 structural rules stay (D1). Only claims and call stacks start the bundled Lean checker. Only `check --math` runs proof code.
 - This module parses and displays findings. It does not decide entailment (D3).
 - HTML content is free-form. A new HTML rule reads what a page cites or declares, never its layout (D4).

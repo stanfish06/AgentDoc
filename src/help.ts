@@ -3,7 +3,7 @@ import pkg from "../package.json";
 type Row = readonly [string, string];
 export const commands = [
   ["init", "Scaffold project documentation"],
-  ["check", "Check docs, Lean claims and TLA+ state coverage"],
+  ["check", "Check docs, call stacks, Lean claims, proofs and TLA+ coverage"],
   ["walk", "Count tokens along each documentation route"],
   ["map", "Show code references and state handlers"],
   ["distill", "Discover candidates or export reviewed traits"],
@@ -22,14 +22,14 @@ export const commands = [
 type Command = (typeof commands)[number][0];
 const usage: Record<Command, string> = {
   init: "[--name NAME] [--summary TEXT] [--module PATH=STACK]... [--lang LANGS] [--yes]",
-  check: "[DIR] [--walk] [--json] [--lang LANGS]",
+  check: "[DIR] [--walk] [--math] [--json] [--lang LANGS]",
   walk: "[DIR] [--json]",
   map: "[DIR] [--json]",
   distill: "[DIR] [--discover | --schema | --select ID] [--json]",
   adopt: "(CATALOG [--select ID] [--bind KEY=VALUE] | --plan FILE [--apply]) [--json]",
   "add module": "<PATH> [--stack STACK]",
   "add decision": "<TITLE> [--instead-of ALTERNATIVE]",
-  "add doc": "<MODULE-TOPIC> [--html]",
+  "add doc": "<MODULE-TOPIC> [--html] | callstacks",
   "add model": "<NAME>",
   read: "<DOC>[#REF]",
   intake: "<SPEC>",
@@ -51,7 +51,7 @@ const argumentsByCommand: Partial<Record<Command, Row>> = {
   intake: spec,
   "add module": ["PATH", "Module directory relative to the project root"],
   "add decision": ["TITLE", "Decision title, quoted if it contains spaces"],
-  "add doc": ["MODULE-TOPIC", "Document name with a module prefix, e.g. api-auth"],
+  "add doc": ["MODULE-TOPIC", "Module document, e.g. api-auth, or callstacks for critical paths"],
   "add model": [
     "NAME",
     "TLA+ module name, e.g. JobFlow. Use letters, digits and underscores. Start with a letter.",
@@ -74,6 +74,7 @@ const flags: Row[] = [
   ["--plan FILE", "Preview the filled JSON plan against the target"],
   ["--apply", "Write a checked plan to the target"],
   ["--walk", "Include route budgets in check"],
+  ["--math", "Run Lean proof code in a trusted project (check)"],
   ["--lang LANGS", "Set languages, e.g. en,zh (init, check)"],
   ["-y, --yes", "Skip setup prompts (init)"],
   ["-h, --help", "Show help"],
