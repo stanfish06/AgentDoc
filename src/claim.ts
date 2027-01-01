@@ -392,27 +392,43 @@ export function leanExe(): { exe: string } | { missing: string; configured: bool
   }
 }
 
-function runLean(exe: string, theory: Theory, file: string, line: number): Finding[] {
-  const proc = spawnSync(exe, [], { input: JSON.stringify(theory), encoding: "utf8" });
+export function runLean(
+  exe: string,
+  input: Theory | { callstack: object },
+  file: string,
+  line: number,
+): Finding[] {
+  const stack = "callstack" in input;
+  const error = (message: string) => [
+    finding(file, line, stack ? "callstack-lean" : "claim-lean", message),
+  ];
+  const proc = spawnSync(exe, [], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+    timeout: 60_000,
+    killSignal: "SIGKILL",
+    maxBuffer: 4 << 20,
+  });
   if (proc.status !== 0) {
     const err = (proc.stderr ?? "").trim() || proc.error?.message;
-    return [finding(file, line, "claim-lean", err || `Lean checker exited ${proc.status}`)];
+    return error(err || `Lean checker exited ${proc.status}`);
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(proc.stdout);
   } catch {
-    return [finding(file, line, "claim-lean", "Lean checker returned invalid JSON")];
+    return error("Lean checker returned invalid JSON");
   }
   if (!parsed || typeof parsed !== "object" || !("issues" in parsed))
-    return [finding(file, line, "claim-lean", "Lean checker returned no issues array")];
-  const issues = (parsed as { issues: unknown }).issues;
-  if (!Array.isArray(issues))
-    return [finding(file, line, "claim-lean", "Lean checker returned no issues array")];
+    return error("Lean checker returned no issues array");
+  // Older executables may accept unknown input as an empty claim theory.
+  if (stack && (!("checked" in parsed) || parsed.checked !== "callstack"))
+    return error("Lean checker does not support call stacks");
+  const issues = parsed.issues;
+  if (!Array.isArray(issues)) return error("Lean checker returned no issues array");
   const out: Finding[] = [];
   for (const item of issues) {
-    if (!item || typeof item !== "object")
-      return [finding(file, line, "claim-lean", "Lean checker returned a bad issue")];
+    if (!item || typeof item !== "object") return error("Lean checker returned a bad issue");
     const o = item as Record<string, unknown>;
     if (
       typeof o.file !== "string" ||
@@ -420,7 +436,7 @@ function runLean(exe: string, theory: Theory, file: string, line: number): Findi
       typeof o.rule !== "string" ||
       typeof o.message !== "string"
     )
-      return [finding(file, line, "claim-lean", "Lean checker returned a bad issue")];
+      return error("Lean checker returned a bad issue");
     out.push(finding(o.file, o.line, o.rule, o.message));
   }
   return out;

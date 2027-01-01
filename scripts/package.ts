@@ -52,7 +52,7 @@ for (const file of [
 manifest(native, {
   name: `${pkg.name}-${platform}`,
   version: pkg.version,
-  description: `AgentDoc Lean claim checker for ${platform}`,
+  description: `AgentDoc Lean claim and call graph checker for ${platform}`,
   repository: pkg.repository,
   license: "MIT AND Apache-2.0 AND LGPL-3.0-only",
   files: [
@@ -69,14 +69,21 @@ manifest(native, {
   publishConfig: pkg.publishConfig,
 });
 
+// Both CLI layouts bundle the TypeScript compiler for project-local call resolution.
+mkdirSync("dist/typescript", { recursive: true });
+for (const file of ["LICENSE.txt", "ThirdPartyNoticeText.txt"]) {
+  copyFileSync(join("node_modules/typescript-api", file), join("dist/typescript", file));
+}
+
 // The registry CLI downloads just the matching executable through npm.
 const registry = "dist/registry";
-for (const file of ["LICENSE", "README.md", "dist/cli.js", "vendor/tla"]) {
+const files = ["dist/cli.js", "dist/typescript", "vendor/tla"];
+for (const file of ["LICENSE", "README.md", ...files]) {
   cpSync(file, join(registry, file), { recursive: true });
 }
 manifest(registry, {
   ...pkg,
-  files: ["dist/cli.js", "vendor/tla"],
+  files,
   scripts: undefined,
   devDependencies: undefined,
   optionalDependencies: Object.fromEntries(

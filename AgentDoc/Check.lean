@@ -1,9 +1,11 @@
+import AgentDoc.Callstack
 import AgentDoc.Instantiate
 import AgentDoc.Kernel
 import Lean.Data.Json
 
 /-
-Turn a JSON theory into findings.
+Check a JSON claim theory or a call graph. A graph request keeps extracted edges
+separate from the calls and path constraints the documentation asserts.
 
 `require` is checked against the saturated global theory and is not itself a rule.
 `conclude` is checked against the named decisions' `infer` clauses plus the section's
@@ -460,16 +462,61 @@ def parseInput (j : Json) : Except String Input := do
     funs := ← (← fieldArr j "funs").mapM parseFun
   }
 
+private def parseEdge (j : Json) : Except String Callstack.Edge := do
+  return (← fieldStr j "from", ← fieldStr j "to")
+
+private def stackIssues (j : Json) : Except String (List Issue) := do
+  let entry ← fieldStr j "entry"
+  let edges ← (← fieldArr j "edges").mapM parseEdge
+  let adj := Callstack.index edges
+  let fromEntry := Callstack.reachable edges entry
+  let mut issues := []
+  for call in ← fieldArr j "calls" do
+    let (src, dst) ← parseEdge call
+    let file ← fieldStr call "file"
+    let line ← fieldNat call "line"
+    if dst ∉ adj.getD src [] then
+      issues := ⟨file, line, "callstack-edge", s!"{src} does not directly call {dst}"⟩ :: issues
+    else if src != entry && src ∉ fromEntry then
+      issues := ⟨file, line, "callstack-unreachable", s!"{src} is unreachable from {entry}"⟩ :: issues
+  for c in ← fieldArr j "constraints" do
+    let (src, dst) ← parseEdge c
+    let file ← fieldStr c "file"
+    let line ← fieldNat c "line"
+    let via ← match c.getObjVal? "via" with
+      | .ok v => some <$> v.getStr?
+      | .error _ => pure none
+    let targets := if src == entry then fromEntry else Callstack.reachable edges src
+    match ← fieldStr c "kind" with
+    | "forbid" =>
+      if via.isSome then throw "forbid does not take a via node"
+      if dst ∈ targets then
+        issues := ⟨file, line, "callstack-forbid", s!"forbidden path from {src} to {dst}"⟩ :: issues
+    | "require" =>
+      if via == some src || via == some dst then throw "via must be an intermediate node"
+      if dst ∉ targets then
+        issues := ⟨file, line, "callstack-require", s!"no path from {src} to {dst}"⟩ :: issues
+      else if let some mid := via then
+        if dst ∈ Callstack.reachable (Callstack.without edges mid) src then
+          issues := ⟨file, line, "callstack-require", s!"path from {src} to {dst} bypasses {mid}"⟩ :: issues
+    | kind => throw s!"unknown callstack constraint: {kind}"
+  return issues.reverse
+
+private def checkRequest (j : Json) : Except String Json := do
+  if let .ok stack := j.getObjVal? "callstack" then
+    let issues ← stackIssues stack
+    return Json.mkObj [("checked", .str "callstack"), ("issues", .arr (issues.map issueJson).toArray)]
+  let issues := runCheck (← parseInput j)
+  return Json.mkObj [("issues", .arr (issues.map issueJson).toArray)]
+
 def mainIO : IO UInt32 := do
   let stdin ← IO.getStdin
   let text ← stdin.readToEnd
-  match Json.parse text >>= parseInput with
+  match Json.parse text >>= checkRequest with
   | .error e =>
     IO.eprintln e
     return 2
-  | .ok inp =>
-    let issues := runCheck inp
-    let out := Json.mkObj [("issues", Json.arr (issues.map issueJson).toArray)]
+  | .ok out =>
     IO.println out.compress
     return 0
 

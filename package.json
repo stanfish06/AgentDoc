@@ -1,7 +1,7 @@
 {
   "name": "@stanfish06/agentdoc",
   "version": "0.5.0",
-  "description": "CLI that checks the structure of agent docs: AGENTS.md routing, decision records, HTML docs and the links between them",
+  "description": "Check documentation links, decisions, call stacks, Lean proofs and TLA+ state coverage",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -9,6 +9,7 @@
   },
   "files": [
     "dist/cli.js",
+    "dist/typescript",
     "dist/native",
     "vendor/tla"
   ],
@@ -36,12 +37,12 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "lint": "oxlint src test scripts",
     "fmt": "oxfmt 'src/**/*.ts' 'test/*.ts' 'scripts/*.ts'",
     "fmt:check": "oxfmt --check 'src/**/*.ts' 'test/*.ts' 'scripts/*.ts'",
-    "build": "bun build --compile src/cli.ts --outfile dist/agentdoc",
-    "build:npm": "bun build src/cli.ts --target node --outfile dist/cli.js",
+    "build": "bun build --compile src/cli.ts --define __dirname:import.meta.dirname --define __filename:import.meta.filename --outfile dist/agentdoc",
+    "build:npm": "bun build src/cli.ts --target node --define __dirname:import.meta.dirname --define __filename:import.meta.filename --outfile dist/cli.js",
     "prepack": "bun run build:npm && bun scripts/package.ts",
     "prepublishOnly": "echo 'Publish the tested registry tarballs through release.yml' >&2 && exit 1"
   },
@@ -51,6 +52,7 @@
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
     "parse5": "8.1.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "typescript-api": "npm:typescript@5.9.3"
   }
 }
